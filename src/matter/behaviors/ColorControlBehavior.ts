@@ -4,6 +4,7 @@
  * Handles color control commands for RGB lights and color temperature lights
  */
 
+import type { Duration } from '@matter/main'
 import type { ColorControl } from '@matter/main/clusters'
 
 import type {
@@ -19,6 +20,15 @@ import { ColorControlServer } from '@matter/main/behaviors/color-control'
 
 import { registryOf } from './EndpointContext.js'
 import { lockStateForWrite } from './stateLock.js'
+
+/**
+ * A transition time as the plugin handlers get it: in tenths of a second, as
+ * the Color Control commands carry it. matter.js hands the *Logic methods a
+ * Duration in milliseconds instead.
+ */
+function tenthsOfSecond(transitionTime: Duration): number {
+  return Math.round(transitionTime / 100)
+}
 
 /**
  * Custom ColorControl Server that calls plugin handlers
@@ -80,9 +90,9 @@ export class HomebridgeColorControlServer extends ColorControlServer {
   /**
    * Called when color temperature is changed
    * @param colorTemperatureMireds - Target color temperature in mireds (micro reciprocal degrees)
-   * @param transitionTime - Transition time in tenths of a second (0 = as fast as possible)
+   * @param transitionTime - Transition time (0 = as fast as possible); the plugin handler gets it in tenths of a second
    */
-  override async moveToColorTemperatureLogic(colorTemperatureMireds: number, transitionTime: number): Promise<void> {
+  override async moveToColorTemperatureLogic(colorTemperatureMireds: number, transitionTime: Duration): Promise<void> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
@@ -91,7 +101,10 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       registry,
       endpointId,
       'moveToColorTemperatureLogic',
-      { colorTemperatureMireds, transitionTime },
+      {
+        colorTemperatureMireds,
+        transitionTime: tenthsOfSecond(transitionTime),
+      },
     )
 
     // Only reached if handler succeeded - update Matter state
@@ -111,9 +124,9 @@ export class HomebridgeColorControlServer extends ColorControlServer {
    * Called when hue and saturation are changed together
    * @param hue - Target hue value (0-254 for normal hue, 0-65535 for enhanced hue)
    * @param saturation - Target saturation value (0-254)
-   * @param transitionTime - Transition time in tenths of a second (0 = as fast as possible)
+   * @param transitionTime - Transition time (0 = as fast as possible); the plugin handler gets it in tenths of a second
    */
-  override async moveToHueAndSaturationLogic(hue: number, saturation: number, transitionTime: number): Promise<void> {
+  override async moveToHueAndSaturationLogic(hue: number, saturation: number, transitionTime: Duration): Promise<void> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
@@ -122,7 +135,11 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       registry,
       endpointId,
       'moveToHueAndSaturationLogic',
-      { hue, saturation, transitionTime },
+      {
+        hue,
+        saturation,
+        transitionTime: tenthsOfSecond(transitionTime),
+      },
     )
 
     // Only reached if handler succeeded - update Matter state. matter.js does this
@@ -152,9 +169,9 @@ export class HomebridgeColorControlServer extends ColorControlServer {
    * Called when XY color coordinates are changed
    * @param targetX - Target X value (0-65535 representing 0.0-1.0 in CIE color space)
    * @param targetY - Target Y value (0-65535 representing 0.0-1.0 in CIE color space)
-   * @param transitionTime - Transition time in tenths of a second (0 = as fast as possible)
+   * @param transitionTime - Transition time (0 = as fast as possible); the plugin handler gets it in tenths of a second
    */
-  override async moveToColorLogic(targetX: number, targetY: number, transitionTime: number): Promise<void> {
+  override async moveToColorLogic(targetX: number, targetY: number, transitionTime: Duration): Promise<void> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
@@ -163,7 +180,11 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       registry,
       endpointId,
       'moveToColorLogic',
-      { targetX, targetY, transitionTime },
+      {
+        targetX,
+        targetY,
+        transitionTime: tenthsOfSecond(transitionTime),
+      },
     )
 
     // Only reached if handler succeeded - update Matter state
@@ -185,10 +206,10 @@ export class HomebridgeColorControlServer extends ColorControlServer {
    * Called when hue is changed individually
    * @param targetHue - Target hue value
    * @param direction - Direction to move (shortest, longest, up, down)
-   * @param transitionTime - Transition time in tenths of a second
+   * @param transitionTime - Transition time; the plugin handler gets it in tenths of a second
    * @param isEnhancedHue - Whether this is enhanced hue (16-bit) or normal hue (8-bit)
    */
-  override async moveToHueLogic(targetHue: number, direction: ColorControl.Direction, transitionTime: number, isEnhancedHue = false): Promise<void> {
+  override async moveToHueLogic(targetHue: number, direction: ColorControl.Direction, transitionTime: Duration, isEnhancedHue = false): Promise<void> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
@@ -200,7 +221,7 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       {
         targetHue,
         direction,
-        transitionTime,
+        transitionTime: tenthsOfSecond(transitionTime),
         isEnhancedHue,
       },
     )
@@ -222,9 +243,9 @@ export class HomebridgeColorControlServer extends ColorControlServer {
   /**
    * Called when saturation is changed individually
    * @param targetSaturation - Target saturation value (0-254)
-   * @param transitionTime - Transition time in tenths of a second
+   * @param transitionTime - Transition time; the plugin handler gets it in tenths of a second
    */
-  override async moveToSaturationLogic(targetSaturation: number, transitionTime: number): Promise<void> {
+  override async moveToSaturationLogic(targetSaturation: number, transitionTime: Duration): Promise<void> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
@@ -233,7 +254,10 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       registry,
       endpointId,
       'moveToSaturationLogic',
-      { targetSaturation, transitionTime },
+      {
+        targetSaturation,
+        transitionTime: tenthsOfSecond(transitionTime),
+      },
     )
 
     // Only reached if handler succeeded - update Matter state
