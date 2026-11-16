@@ -1307,6 +1307,66 @@ describe('colorControl on a real node', () => {
 
     expect(calls).toEqual(['moveToHueAndSaturationLogic', 'moveToHueLogic'])
   })
+
+  // matter.js hands the *Logic methods the transition time in milliseconds, and
+  // the plugin handlers keep the tenths of a second the command carries
+  it.each([
+    [
+      'moveToColorTemperature',
+      'moveToColorTemperatureLogic',
+      { colorTemperatureMireds: 300 },
+    ],
+    [
+      'moveToHueAndSaturation',
+      'moveToHueAndSaturationLogic',
+      { hue: 100, saturation: 200 },
+    ],
+    [
+      'moveToColor',
+      'moveToColorLogic',
+      { colorX: 30000, colorY: 30000 },
+    ],
+    [
+      'moveToHue',
+      'moveToHueLogic',
+      { hue: 50, direction: 0 },
+    ],
+    [
+      'moveToSaturation',
+      'moveToSaturationLogic',
+      { saturation: 150 },
+    ],
+  ])('gives the %s handler the transition time in tenths of a second', async (command, handler, request) => {
+    const transitionTimes: unknown[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.ExtendedColorLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 100 },
+        colorControl: colorState,
+      },
+      handlers: {
+        colorControl: {
+          // the colour features come from the handlers there are
+          moveToHueAndSaturationLogic: async () => {},
+          moveToColorLogic: async () => {},
+          moveToColorTemperatureLogic: async () => {},
+          [handler]: async (args: { transitionTime: number }) => {
+            transitionTimes.push(args.transitionTime)
+          },
+        },
+      },
+    })
+
+    await invoke(endpoint, 'colorControl', command, {
+      ...request,
+      transitionTime: 15,
+      optionsMask: {},
+      optionsOverride: {},
+    })
+
+    expect(transitionTimes).toEqual([15])
+  })
 })
 
 describe('errors a plugin gets back, on a real node', () => {
@@ -1315,12 +1375,13 @@ describe('errors a plugin gets back, on a real node', () => {
       deviceType: deviceTypes.DimmableLight,
       clusters: {
         onOff: { onOff: true },
-        levelControl: { currentLevel: 300 },
+        // matter.js limits a current level outside MinLevel and MaxLevel at startup, so it is the on level that is wrong
+        levelControl: { currentLevel: 100, onLevel: 300 },
       },
     }).then(() => new Error('registered'), failure => failure)
 
     expect(error.message).toMatch(/^Failed to register accessory: /)
-    expect(error.message).toContain('currentLevel')
+    expect(error.message).toContain('onLevel')
     expect(error.message).toContain('254')
     expect(error.cause).toBeInstanceOf(Error)
   })
@@ -1354,11 +1415,11 @@ describe('errors a plugin gets back, on a real node', () => {
 
 describe('a registration that fails, on a real node', () => {
   it('leaves no handlers or part mappings behind, and a corrected retry works', async () => {
-    const light = (currentLevel: number) => ({
+    const light = (onLevel: number) => ({
       deviceType: deviceTypes.DimmableLight,
       clusters: {
         onOff: { onOff: true },
-        levelControl: { currentLevel },
+        levelControl: { currentLevel: 100, onLevel },
       },
       handlers: {
         onOff: {
@@ -1366,7 +1427,7 @@ describe('a registration that fails, on a real node', () => {
         },
       },
     })
-    const withParts = (secondLevel: number) => ({
+    const withParts = (secondOnLevel: number) => ({
       deviceType: deviceTypes.BridgedNode,
       clusters: {},
       parts: [
@@ -1378,7 +1439,7 @@ describe('a registration that fails, on a real node', () => {
         {
           id: 'b',
           displayName: 'B',
-          ...light(secondLevel),
+          ...light(secondOnLevel),
         },
       ],
     })
