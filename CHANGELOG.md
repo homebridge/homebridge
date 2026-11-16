@@ -7,6 +7,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 ### Changes
 
 - ci: let the dependency bot update matter.js to its nightly builds too
+- chore(deps): dependency updates
 
 ### Homebridge Dependencies
 
