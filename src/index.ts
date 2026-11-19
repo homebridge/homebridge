@@ -288,6 +288,8 @@ export type { User } from './user.js'
  */
 export {
   Access,
+  AccessCodeManagementEvent,
+  AccessCodeResponseStatus,
   AccessControlEvent,
   AccessLevel,
   AccessoryEventTypes,
@@ -311,6 +313,9 @@ export {
   DataStreamServerEvent,
   DataStreamStatus,
   DefaultControllerType,
+  DoorbellOperatingState,
+  DoorbellOperatingStateAbnormalReason,
+  ErrorStatusCode,
   EventTriggerOption,
   Formats,
   H264Level,
@@ -319,7 +324,10 @@ export {
   HAPStatus,
   HDSProtocolSpecificErrorReason,
   HDSStatus,
+  HomeKeyFinish,
   MediaContainerType,
+  NFCAccessManagementEvent,
+  NFCAccessResponseStatus,
   PacketDataType,
   Perms,
   Protocols,
@@ -344,6 +352,7 @@ export type { DataStreamParser } from '@homebridge/hap-nodejs'
  * Export HAP-NodeJS classes as type only
  */
 export type {
+  AccessCodeManagement,
   AccessControlManagement,
   AdaptiveLightingController,
   CameraController,
@@ -359,6 +368,7 @@ export type {
   HapStatusError,
   HAPStorage,
   HDSProtocolError,
+  NFCAccessManagement,
   RecordingManagement,
   RemoteController,
   RTPStreamManagement,
@@ -370,6 +380,7 @@ export type {
  * Export HAP-NodeJS interfaces as type only
  */
 export type {
+  AccessCodeManagementOptions,
   ActiveAdaptiveLightingTransition,
   AdaptiveLightingOptions,
   AdaptiveLightingTransitionCurveEntry,
@@ -386,8 +397,14 @@ export type {
   ControllerServiceMap,
   DataStreamProtocolHandler,
   DoorbellOptions,
+  ErrorStatusEntry,
   H264CodecParameters,
   MediaContainerConfiguration,
+  NFCAccessDeviceCredentialKey,
+  NFCAccessIssuerKey,
+  NFCAccessManagementOptions,
+  NFCAccessReaderKey,
+  NFCAccessState,
   ProxiedSourceResponse,
   PublishInfo,
   RecordingManagementState,
@@ -400,6 +417,7 @@ export type {
   SiriAudioStreamProducer,
   SiriAudioStreamProducerConstructor,
   SourceResponse,
+  StoredAccessCode,
   VideoRecordingOptions,
 } from '@homebridge/hap-nodejs'
 
@@ -499,9 +517,13 @@ export type { LegacyTypes, uuid } from '@homebridge/hap-nodejs'
 export type {
   clone,
   decode,
+  decodeErrorStatus,
   decodeList,
   decodeWithLists,
   encode,
+  encodeErrorStatus,
+  encodeHardwareFinish,
+  encodeOperatingStateResponse,
   epochMillisFromMillisSince2001_01_01,
   epochMillisFromMillisSince2001_01_01Buffer,
   once,
