@@ -63,9 +63,9 @@
     "watch": "nodemon"
   },
   "dependencies": {
-    "@homebridge/hap-nodejs": "2.3.1",
-    "@matter/main": "0.18.1",
-    "@matter/nodejs": "0.18.1",
+    "@homebridge/hap-nodejs": "2.4.0-beta.4",
+    "@matter/main": "0.18.2-alpha.0-20261201-0c670b809",
+    "@matter/nodejs": "0.18.2-alpha.0-20261201-0c670b809",
     "chalk": "6.0.1",
     "commander": "15.1.0",
     "fs-extra": "11.4.1",

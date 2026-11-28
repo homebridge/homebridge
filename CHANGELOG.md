@@ -2,6 +2,21 @@
 
 All notable changes to `homebridge` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v2.6.0 (Pending Release)
+
+### Changes
+
+- chore(deps): dependency updates
+
+### Homebridge Dependencies
+
+- `@homebridge/hap-nodejs` @ `v2.4.0-beta`
+
+### Matter Dependencies
+
+- `@matter/main` @ `v0.18.2-alpha`
+- `@matter/nodejs` @ `v0.18.2-alpha`
+
 ## v2.5.1 (2026-11-29)
 
 ### Changes
