@@ -5,6 +5,7 @@ import {
   AccessoryEventTypes,
   Categories,
   Characteristic,
+  DoorbellController,
   RemoteController,
   Service,
   uuid,
@@ -147,6 +148,91 @@ describe('platformAccessory', () => {
 
       accessory.removeService(service)
       expect(spy).toHaveBeenCalledWith(service)
+    })
+  })
+
+  describe('platformAccessory.prototype.keepOnlyServices', () => {
+    it('should remove the services that are not kept and return them', () => {
+      const accessory = createAccessory()
+      const keep = accessory.addService(Service.Switch, 'keep', 'a')
+      const stale = accessory.addService(Service.Lightbulb, 'stale', 'b')
+      const staleSameType = accessory.addService(Service.Switch, 'stale2', 'c')
+
+      const removed = accessory.keepOnlyServices([keep])
+
+      expect(removed).toHaveLength(2)
+      expect(removed).toContain(stale)
+      expect(removed).toContain(staleSameType)
+      expect(accessory.getServiceById(Service.Switch, 'a')).toBe(keep)
+      expect(accessory.getServiceById(Service.Switch, 'c')).toBeUndefined()
+      expect(accessory.getService(Service.Lightbulb)).toBeUndefined()
+    })
+
+    it.each([true, false])('should keep controller services (called before configureController: %s)', (before) => {
+      const options: any = {
+        cameraStreamCount: 1,
+        delegate: {},
+        streamingOptions: {
+          supportedCryptoSuites: [0],
+          video: {
+            codec: {
+              profiles: [0],
+              levels: [0],
+            },
+            resolutions: [
+              [320, 240, 30],
+            ],
+          },
+        },
+      }
+      const original = createAccessory()
+      original._associatedPlugin = 'plugin'
+      original._associatedPlatform = 'platform'
+      original.configureController(new DoorbellController(options))
+      const restored = PlatformAccessory.deserialize(
+        JSON.parse(JSON.stringify(PlatformAccessory.serialize(original))),
+      )
+
+      if (before) {
+        restored.keepOnlyServices([])
+      }
+      restored.configureController(new DoorbellController(options))
+      if (!before) {
+        restored.keepOnlyServices([])
+      }
+
+      expect(restored.services).toHaveLength(original.services.length)
+    })
+
+    it('should never remove the AccessoryInformation service', () => {
+      const accessory = createAccessory()
+      accessory.addService(Service.Switch, 'stale', 'a')
+
+      accessory.keepOnlyServices([])
+
+      expect(accessory.getService(Service.AccessoryInformation)).toBeDefined()
+      expect(accessory.services.map(service => service.UUID)).toEqual([Service.AccessoryInformation.UUID])
+    })
+
+    it('should remove nothing and return an empty list when every service is kept', () => {
+      const accessory = createAccessory()
+      const keep = accessory.addService(Service.Switch, 'keep', 'a')
+      const count = accessory.services.length
+
+      expect(accessory.keepOnlyServices([keep])).toEqual([])
+      expect(accessory.services).toHaveLength(count)
+    })
+
+    it('should ignore kept services that are not on the accessory', () => {
+      const accessory = createAccessory()
+      accessory.addService(Service.Switch, 'stale', 'a')
+
+      const removed = accessory.keepOnlyServices([
+        new Service.Lightbulb('other', 'z'),
+      ])
+
+      expect(removed).toHaveLength(1)
+      expect(accessory.services.map(service => service.UUID)).toEqual([Service.AccessoryInformation.UUID])
     })
   })
 
