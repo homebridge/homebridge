@@ -5,6 +5,7 @@ import {
   AccessoryEventTypes,
   Categories,
   Characteristic,
+  DoorbellController,
   RemoteController,
   Service,
   uuid,
@@ -165,6 +166,42 @@ describe('platformAccessory', () => {
       expect(accessory.getServiceById(Service.Switch, 'a')).toBe(keep)
       expect(accessory.getServiceById(Service.Switch, 'c')).toBeUndefined()
       expect(accessory.getService(Service.Lightbulb)).toBeUndefined()
+    })
+
+    it.each([true, false])('should keep controller services (called before configureController: %s)', (before) => {
+      const options: any = {
+        cameraStreamCount: 1,
+        delegate: {},
+        streamingOptions: {
+          supportedCryptoSuites: [0],
+          video: {
+            codec: {
+              profiles: [0],
+              levels: [0],
+            },
+            resolutions: [
+              [320, 240, 30],
+            ],
+          },
+        },
+      }
+      const original = createAccessory()
+      original._associatedPlugin = 'plugin'
+      original._associatedPlatform = 'platform'
+      original.configureController(new DoorbellController(options))
+      const restored = PlatformAccessory.deserialize(
+        JSON.parse(JSON.stringify(PlatformAccessory.serialize(original))),
+      )
+
+      if (before) {
+        restored.keepOnlyServices([])
+      }
+      restored.configureController(new DoorbellController(options))
+      if (!before) {
+        restored.keepOnlyServices([])
+      }
+
+      expect(restored.services).toHaveLength(original.services.length)
     })
 
     it('should never remove the AccessoryInformation service', () => {

@@ -143,12 +143,24 @@ export class PlatformAccessory<T extends UnknownContext = UnknownContext> extend
    * `configureAccessory` handler or later, then {@link API.updatePlatformAccessories}
    * to save the result. Keeping the accessory this way preserves its room, name and automations in HomeKit.
    *
+   *
+   * `ProtocolInformation` and the services of controllers are also kept. To drop
+   * the services of a configured controller, use {@link removeController}.
+   * Linked services are not kept automatically: list them in `keep` too.
+   *
    * @param keep - The services to keep. Services that are not on this accessory are ignored.
    * @returns The services that were removed.
    */
   public keepOnlyServices(keep: Service[]): Service[] {
+    const controllerServices = new Set(
+      (Accessory.serialize(this._associatedHAPAccessory).controllers ?? [])
+        .flatMap(controller => Object.values(controller.services)),
+    )
     const removed = this._associatedHAPAccessory.services.filter(service =>
-      service.UUID !== Service.AccessoryInformation.UUID && !keep.includes(service),
+      service.UUID !== Service.AccessoryInformation.UUID
+      && service.UUID !== Service.ProtocolInformation.UUID
+      && !controllerServices.has(service.getServiceId())
+      && !keep.includes(service),
     )
     for (const service of removed) {
       this._associatedHAPAccessory.removeService(service)
