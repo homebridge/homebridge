@@ -63,7 +63,7 @@
     "watch": "nodemon"
   },
   "dependencies": {
-    "@homebridge/hap-nodejs": "2.4.0-beta.8",
+    "@homebridge/hap-nodejs": "2.4.0-beta.13",
     "@matter/main": "0.18.2-alpha.0-20261204-cadd436a9",
     "@matter/nodejs": "0.18.2-alpha.0-20261204-cadd436a9",
     "chalk": "6.0.1",
