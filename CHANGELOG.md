@@ -2,6 +2,21 @@
 
 All notable changes to `homebridge` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v2.6.0 (Pending Release)
+
+### Changes
+
+- ci: let the dependency bot update matter.js to its nightly builds too
+
+### Homebridge Dependencies
+
+- `@homebridge/hap-nodejs` @ `v2.3.1`
+
+### Matter Dependencies
+
+- `@matter/main` @ `v0.18.1`
+- `@matter/nodejs` @ `v0.18.1`
+
 ## v2.5.1 (2026-11-29)
 
 ### Changes
