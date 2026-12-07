@@ -11,7 +11,9 @@
     {
       "directory": ".",
       "packages": [
-        { "name": "@homebridge/hap-nodejs", "tag": ["beta", "latest"] }
+        { "name": "@homebridge/hap-nodejs", "tag": ["beta", "latest"] },
+        { "name": "@matter/main", "tag": ["dev", "latest"] },
+        { "name": "@matter/nodejs", "tag": ["dev", "latest"] }
       ]
     }
   ]
