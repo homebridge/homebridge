@@ -501,6 +501,36 @@ describe('accessoryManager', () => {
       ).rejects.toThrow('already registered')
     })
 
+    // The bridge skips a refused accessory and carries on with the rest, so
+    // the log is the only place a plugin developer can learn why.
+    it('logs why a duplicate UUID is refused', async () => {
+      const deps = createMockDeps()
+      const accessory = createMockAccessory()
+      await manager.registerAccessory('homebridge-test', 'TestPlatform', accessory, deps)
+
+      await expect(
+        manager.registerAccessory('homebridge-test', 'TestPlatform', accessory, deps),
+      ).rejects.toThrow('already registered')
+
+      const errors = vi.mocked(Logger.withPrefix('Matter/Server')).error.mock.calls
+      expect(errors).toHaveLength(1)
+      expect(String(errors[0][0])).toContain(accessory.displayName)
+      expect(String(errors[0][1])).toContain('already registered')
+    })
+
+    it('logs a failed build once, not once per layer', async () => {
+      const deps = createMockDeps()
+      const accessory = createMockAccessory()
+      deps.config.externalAccessory = false
+      vi.spyOn(manager as any, 'prepareDeviceType').mockRejectedValueOnce(new Error('bad device type'))
+
+      await expect(
+        manager.registerAccessory('homebridge-test', 'TestPlatform', accessory, deps),
+      ).rejects.toThrow('bad device type')
+
+      expect(vi.mocked(Logger.withPrefix('Matter/Server')).error).toHaveBeenCalledTimes(1)
+    })
+
     // Cache-restored accessories are rebuilt into the bridge before going online
     // (#3969). When the plugin later re-registers the same UUID it must attach to
     // the existing endpoint in place (no parts-list churn) rather than hitting the

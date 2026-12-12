@@ -244,6 +244,23 @@ export class AccessoryManager {
    * The first two arguments are unused, but kept to keep consistency with the HAP accessory registration function signature.
    */
   async registerAccessory(
+    pluginIdentifier: string,
+    platformName: string,
+    accessory: MatterAccessory,
+    deps: AccessoryManagerDeps,
+  ): Promise<void> {
+    try {
+      await this.attemptRegistration(pluginIdentifier, platformName, accessory, deps)
+    } catch (error) {
+      // Logged here so every refusal says why, including the ones made before
+      // anything is built (a duplicate UUID, a missing field, a full bridge).
+      // A caller that skips the accessory relies on this.
+      log.error(`Failed to register Matter accessory ${accessory?.displayName ?? accessory?.UUID}:`, error)
+      throw error
+    }
+  }
+
+  private async attemptRegistration(
     _pluginIdentifier: string,
     _platformName: string,
     accessory: MatterAccessory,
@@ -551,7 +568,6 @@ export class AccessoryManager {
       await this.finalizeAccessoryRegistration(accessory, endpoint, internalParts, deps)
       deps.accessoryCache?.release(accessory.UUID)
     } catch (error) {
-      log.error(`Failed to register Matter accessory ${accessory.displayName}:`, error)
       this.forgetFailedRegistration(accessory.UUID, deps)
       throw deviceErrorFrom('Failed to register accessory', error)
     }
