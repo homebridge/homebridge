@@ -541,8 +541,9 @@ export interface MatterAPI {
    * Unregister an accessory only when it is gone for good. Registering the same UUID again
    * later makes a NEW device as far as a controller can tell: it may lose its room, name and
    * automations there. To change an accessory that stays, use `updatePlatformAccessories()`
-   * (name and device information) or register it again WITHOUT unregistering first: Homebridge
-   * then rebuilds it and keeps its identity.
+   * (name and device information), or change what you register for it at the next start,
+   * WITHOUT unregistering it: Homebridge then rebuilds it and keeps its identity. Registering
+   * the same UUID again while Homebridge is running is refused.
    *
    * This also works for an external accessory (a robot vacuum cleaner), which HAP can not
    * unregister. Its own Matter server is stopped and **its pairing is deleted**: registering
@@ -671,7 +672,7 @@ export interface API {
   /**
    * The homebridge API version as a floating point number.
    *
-   * @deprecated This number has been `2.7` since Homebridge v1.3.0 (November 2020) and has not followed
+   * @deprecated This number has been `2.7` since Homebridge v1.3.0 (February 2021) and has not followed
    * the additions to the API since then, so it can not be used to find out what the API supports.
    * Use {@link versionGreaterOrEqual} (or {@link serverVersion}) instead. The value is kept as it is
    * for plugins that read it.
