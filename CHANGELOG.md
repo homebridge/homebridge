@@ -10,6 +10,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - chore(deps): dependency updates
 - docs: fix the api comments on changing a matter accessory and api.version's date
 - fix(matter): log why the bridge refuses an accessory, such as a duplicate uuid
+- ci: replace the wiki discord notification action, which crashed on an edit summary
 
 ### Homebridge Dependencies
 
