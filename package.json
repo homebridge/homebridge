@@ -64,8 +64,8 @@
   },
   "dependencies": {
     "@homebridge/hap-nodejs": "2.4.0-beta.23",
-    "@matter/main": "0.18.2-alpha.0-20261212-612c71938",
-    "@matter/nodejs": "0.18.2-alpha.0-20261212-612c71938",
+    "@matter/main": "0.18.2-alpha.0-20261213-7a1d3e28f",
+    "@matter/nodejs": "0.18.2-alpha.0-20261213-7a1d3e28f",
     "chalk": "6.0.1",
     "commander": "15.1.0",
     "fs-extra": "11.4.1",
