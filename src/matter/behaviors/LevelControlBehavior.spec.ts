@@ -36,6 +36,16 @@ describe('homebridgeLevelControlServer', () => {
       get: () => mockEndpoint,
       configurable: true,
     })
+    // The transaction of the command, which marks an on/off a level handler
+    // already did. Taking the state lock does nothing here.
+    Object.defineProperty(behavior, 'context', {
+      value: {
+        transaction: {
+          addResources: async () => {},
+          begin: async () => {},
+        },
+      },
+    })
     // An endpoint without an On/Off cluster, so no command is ignored for a
     // device that is off (realNode.spec.ts covers that on a real light)
     Object.defineProperty(behavior, 'state', {

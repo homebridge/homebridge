@@ -474,6 +474,96 @@ describe('levelControl on a real node', () => {
     return { endpoint, calls }
   }
 
+  /** A dimmable light whose plugin records its level and on/off calls, with the given level handler. */
+  async function poweredLight(onOff: boolean, levelHandler: 'moveToLevelWithOnOff' | 'moveToLevel') {
+    const calls: string[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff },
+        levelControl: { currentLevel: 200 },
+      },
+      handlers: {
+        onOff: {
+          on: async () => {
+            calls.push('on')
+          },
+          off: async () => {
+            calls.push('off')
+          },
+        },
+        levelControl: {
+          [levelHandler]: async (request: { level: number }) => {
+            calls.push(`level ${request.level}`)
+          },
+        },
+      },
+    })
+    return { endpoint, calls }
+  }
+
+  it.each([
+    {
+      from: 'off',
+      onOff: false,
+      level: 100,
+      turnsOn: true,
+    },
+    {
+      from: 'on',
+      onOff: true,
+      level: 1,
+      turnsOn: false,
+    },
+  ])('does not call on/off for a with-on/off level command from $from when the plugin has a with-on/off handler', async ({ onOff, level, turnsOn }) => {
+    // The plugin's with-on/off handler switches the device itself, as it had to
+    // before matter.js 0.18.2. An on handler that restores the last level would
+    // otherwise put back the old level (200) straight after the new one.
+    const { endpoint, calls } = await poweredLight(onOff, 'moveToLevelWithOnOff')
+
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
+    await settle()
+
+    expect(calls).toEqual([`level ${level}`])
+    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(level)
+  })
+
+  it.each([
+    {
+      from: 'off',
+      onOff: false,
+      level: 100,
+      call: 'on',
+      turnsOn: true,
+    },
+    {
+      from: 'on',
+      onOff: true,
+      level: 1,
+      call: 'off',
+      turnsOn: false,
+    },
+  ])('calls $call for a with-on/off level command from $from when the plugin has only a plain level handler', async ({ onOff, level, call, turnsOn }) => {
+    const { endpoint, calls } = await poweredLight(onOff, 'moveToLevel')
+
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
+    await settle()
+
+    expect(calls).toEqual([`level ${level}`, call])
+    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+  })
+
+  it('still calls the on handler for an On command after a with-on/off level command', async () => {
+    const { endpoint, calls } = await poweredLight(true, 'moveToLevelWithOnOff')
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level: 1, transitionTime: 0, ...options })
+
+    await invoke(endpoint, 'onOff', 'on', {})
+    await settle()
+
+    expect(calls).toEqual(['level 1', 'on'])
+  })
+
   it.each(['step', 'stepWithOnOff'])('does not tell the plugin about a %s of size 0, which matter.js refuses', async (command) => {
     // The plugin would move the light, and Matter would not
     const { endpoint, calls } = await recordingLight(100)
