@@ -9,6 +9,7 @@ import { OnOffServer } from '@matter/main/behaviors/on-off'
 import { LevelControl } from '@matter/main/clusters/level-control'
 
 import { registryOf } from './EndpointContext.js'
+import { pluginHandledOnOff } from './OnOffBehavior.js'
 import { lockStateForWrite } from './stateLock.js'
 
 export class HomebridgeLevelControlServer extends LevelControlServer {
@@ -69,8 +70,10 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    * move-to-level handler is called with that level, so the level never
    * changes without the plugin being told. With no handler at all, matter.js
    * carries on alone.
+   *
+   * Returns the name of the handler that was called, if any.
    */
-  private async runHandler(handlerNames: string[], request: unknown, target?: { handlerNames: string[], request: () => LevelControl.MoveToLevelRequest | undefined }): Promise<void> {
+  private async runHandler(handlerNames: string[], request: unknown, target?: { handlerNames: string[], request: () => LevelControl.MoveToLevelRequest | undefined }): Promise<string | undefined> {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
     const registered = (names: string[]) => names.find(name => registry.getHandler(endpointId, 'levelControl', name))
@@ -79,7 +82,7 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
     if (handlerName) {
       await registry.executeHandler(endpointId, 'levelControl', handlerName, request)
       await lockStateForWrite(this)
-      return
+      return handlerName
     }
 
     const targetHandlerName = target && registered(target.handlerNames)
@@ -89,6 +92,26 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
     if (targetHandlerName && targetRequest) {
       await registry.executeHandler(endpointId, 'levelControl', targetHandlerName, targetRequest)
       await lockStateForWrite(this)
+      return targetHandlerName
+    }
+    return undefined
+  }
+
+  /**
+   * Run the plugin's handler for a "with on/off" level command. When the
+   * handler that ran is a "with on/off" handler, the plugin switched the device
+   * on or off itself, so the on or off matter.js runs for the command does not
+   * call the plugin's on/off handlers again.
+   *
+   * Before matter.js 0.18.2 those handlers were never called for a level
+   * command, so a plugin wrote its "with on/off" handler to switch the device
+   * too. An on handler that restores the last level then put back the old
+   * level straight after the new one was set.
+   */
+  private async runWithOnOffHandler(...args: Parameters<HomebridgeLevelControlServer['runHandler']>): Promise<void> {
+    const handlerName = await this.runHandler(...args)
+    if (handlerName?.endsWith('WithOnOff')) {
+      pluginHandledOnOff(this.context)
     }
   }
 
@@ -215,7 +238,7 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    */
   override async moveToLevelWithOnOff(request: LevelControl.MoveToLevelRequest): Promise<void> {
     // Execute user handler, falling back to the handler of the twin command
-    await this.runHandler(['moveToLevelWithOnOff', 'moveToLevel'], request)
+    await this.runWithOnOffHandler(['moveToLevelWithOnOff', 'moveToLevel'], request)
 
     // Only reached if handler succeeded - update Matter state.
     //
@@ -242,7 +265,7 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
     // matter.js refuses a rate of 0, and a move while the level is unknown,
     // so the plugin is not told about those.
     if (request.rate !== 0 && this.levelKnown()) {
-      await this.runHandler(['moveWithOnOff', 'move'], request, {
+      await this.runWithOnOffHandler(['moveWithOnOff', 'move'], request, {
         handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
         request: () => this.moveTarget(request),
       })
@@ -260,7 +283,7 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
     // refuses a step size of 0, and a step while the level is unknown, so the
     // plugin is not told about those.
     if (request.stepSize !== 0 && this.levelKnown()) {
-      await this.runHandler(['stepWithOnOff', 'step'], request, {
+      await this.runWithOnOffHandler(['stepWithOnOff', 'step'], request, {
         handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
         request: () => this.stepTarget(request),
       })
@@ -275,7 +298,7 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    */
   override async stopWithOnOff(request: LevelControl.StopRequest): Promise<void> {
     // Execute user handler, falling back to the plain stop handler
-    await this.runHandler(['stopWithOnOff', 'stop'], request, {
+    await this.runWithOnOffHandler(['stopWithOnOff', 'stop'], request, {
       handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
       request: () => this.stopTarget(request),
     })
