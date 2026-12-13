@@ -11,6 +11,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): log why the bridge refuses an accessory, such as a duplicate uuid
 - ci: replace the wiki discord notification action, which crashed on an edit summary
 - fix(matter): tell a plugin only about the level commands matter.js carries out
+- fix(matter): tell a plugin to stop identifying when an effect ends it early
 
 ### Homebridge Dependencies
 
