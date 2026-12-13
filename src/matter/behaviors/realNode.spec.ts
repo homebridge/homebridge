@@ -542,6 +542,74 @@ describe('levelControl on a real node', () => {
   })
 })
 
+describe('an identify that ends early, on a real node', () => {
+  /** A dimmable light whose plugin records each identify time it is told. */
+  async function identifyingLight() {
+    const times: number[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 100 },
+      },
+      handlers: {
+        identify: {
+          identify: async (request: { identifyTime: number }) => {
+            times.push(request.identifyTime)
+          },
+        },
+      },
+    })
+    return { endpoint, times }
+  }
+
+  it.each([
+    { effect: 'Stop', effectIdentifier: 255 },
+    { effect: 'Blink', effectIdentifier: 0 },
+  ])('tells the plugin to stop when a $effect effect ends the identify early', async ({ effectIdentifier }) => {
+    // Since matter.js 0.18.2 the effect ends the identify in matter.js alone,
+    // and does not reach the plugin, which would carry on identifying
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await invoke(endpoint, 'identify', 'triggerEffect', { effectIdentifier, effectVariant: 0 })
+    await settle()
+
+    expect(times).toEqual([10, 0])
+    expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+  })
+
+  it('tells the plugin once when a controller stops the identify itself', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 0 })
+    await settle()
+
+    expect(times).toEqual([10, 0])
+  })
+
+  it('does not tell the plugin when the identify runs its course', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 1 })
+
+    await new Promise(resolve => setTimeout(resolve, 1500))
+
+    expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+    expect(times).toEqual([1])
+  })
+
+  it('does not tell the plugin when the accessory closes while it identifies', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await endpoint.close()
+    await settle()
+
+    expect(times).toEqual([10])
+  })
+})
+
 describe('serviceArea on a real node', () => {
   /** A robot vacuum that is cleaning area 1 of the selected areas 1 and 2. */
   function vacuum(serviceAreaHandlers: Record<string, (request: unknown) => Promise<void>>) {

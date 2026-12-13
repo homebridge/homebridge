@@ -34,6 +34,9 @@ describe('homebridgeIdentifyServer', () => {
       get: () => mockEndpoint,
       configurable: true,
     })
+    Object.defineProperty(behavior, 'internal', {
+      value: {},
+    })
 
     // Mock super method to prevent actual execution
     vi.spyOn(Object.getPrototypeOf(HomebridgeIdentifyServer.prototype), 'identify').mockReturnValue(undefined)
