@@ -440,6 +440,106 @@ describe('levelControl on a real node', () => {
 
     await expect(invoke(endpoint, 'levelControl', 'stop', options)).resolves.toBeUndefined()
   })
+
+  /** A dimmable light that records every level command its plugin is told about. */
+  async function recordingLight(currentLevel: number | null) {
+    const calls: string[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        // The plugin types leave out null, which Matter uses for an unknown level
+        levelControl: { currentLevel: currentLevel as number, minLevel: 1, maxLevel: 254 },
+      },
+      handlers: {
+        levelControl: {
+          moveToLevelWithOnOff: async () => {
+            calls.push('moveToLevelWithOnOff')
+          },
+          move: async () => {
+            calls.push('move')
+          },
+          moveWithOnOff: async () => {
+            calls.push('moveWithOnOff')
+          },
+          step: async () => {
+            calls.push('step')
+          },
+          stepWithOnOff: async () => {
+            calls.push('stepWithOnOff')
+          },
+        },
+      },
+    })
+    return { endpoint, calls }
+  }
+
+  it.each(['step', 'stepWithOnOff'])('does not tell the plugin about a %s of size 0, which matter.js refuses', async (command) => {
+    // The plugin would move the light, and Matter would not
+    const { endpoint, calls } = await recordingLight(100)
+
+    await expect(invoke(endpoint, 'levelControl', command, {
+      stepMode: 0,
+      stepSize: 0,
+      transitionTime: 0,
+      ...options,
+    })).rejects.toThrow(/step size of 0/)
+
+    expect(calls).toEqual([])
+  })
+
+  it.each([
+    {
+      command: 'move',
+      request: { moveMode: 0, rate: 10 },
+    },
+    {
+      command: 'moveWithOnOff',
+      request: { moveMode: 0, rate: 10 },
+    },
+    {
+      command: 'step',
+      request: { stepMode: 0, stepSize: 10, transitionTime: 0 },
+    },
+    {
+      command: 'stepWithOnOff',
+      request: { stepMode: 0, stepSize: 10, transitionTime: 0 },
+    },
+  ])('does not tell the plugin about a $command while the level is unknown, which matter.js refuses', async ({ command, request }) => {
+    const { endpoint, calls } = await recordingLight(null)
+
+    await expect(invoke(endpoint, 'levelControl', command, {
+      ...request,
+      ...options,
+    })).rejects.toThrow(/CurrentLevel is null/)
+
+    expect(calls).toEqual([])
+  })
+
+  it('does not tell the plugin about a volume change while the speaker is muted, which matter.js ignores', async () => {
+    // A speaker's level control has no OnOff feature, and its On/Off cluster is
+    // its mute. matter.js ignores a level command while it is off all the same.
+    const levels: number[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.Speaker,
+      clusters: {
+        onOff: { onOff: false },
+        levelControl: { currentLevel: 50 },
+      },
+      handlers: {
+        levelControl: {
+          moveToLevel: async (request: { level: number }) => {
+            levels.push(request.level)
+          },
+        },
+      },
+    })
+
+    await invoke(endpoint, 'levelControl', 'moveToLevel', { level: 100, transitionTime: 0, ...options })
+
+    expect(levels).toEqual([])
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(50)
+  })
 })
 
 describe('serviceArea on a real node', () => {

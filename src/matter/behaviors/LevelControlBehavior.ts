@@ -32,15 +32,28 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    * command without on/off does nothing while the device is off, unless the
    * ExecuteIfOff option is set (in the request, or else in the options
    * attribute). The plugin is not told about a command that changes nothing.
+   *
+   * This holds whenever the endpoint has an On/Off cluster, also when its
+   * Level Control has no OnOff feature (a speaker, whose On/Off is its mute,
+   * or a pump), as matter.js does since 0.18.2.
    */
   private ignoredWhileOff(request: { optionsMask: LevelControl.Options, optionsOverride: LevelControl.Options }): boolean {
     const executeIfOff = request.optionsMask.executeIfOff
       ? request.optionsOverride.executeIfOff
       : this.state.options?.executeIfOff
-    if (executeIfOff || !(this.features as { onOff?: boolean }).onOff || !this.agent.has(OnOffServer)) {
+    if (executeIfOff || !this.agent.has(OnOffServer)) {
       return false
     }
     return !this.agent.get(OnOffServer).state.onOff
+  }
+
+  /**
+   * Whether the level is known. matter.js refuses a Move or a Step while it is
+   * null (there is no level to move from), so the plugin is not told about
+   * those either.
+   */
+  private levelKnown(): boolean {
+    return this.state.currentLevel !== null
   }
 
   /**
@@ -150,8 +163,9 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    */
   override async move(request: LevelControl.MoveRequest): Promise<void> {
     // Execute user handler, falling back to the handler of the twin command.
-    // matter.js refuses a rate of 0, so the plugin is not told about that one.
-    if (request.rate !== 0 && !this.ignoredWhileOff(request)) {
+    // matter.js refuses a rate of 0, and a move while the level is unknown,
+    // so the plugin is not told about those.
+    if (request.rate !== 0 && this.levelKnown() && !this.ignoredWhileOff(request)) {
       await this.runHandler(['move', 'moveWithOnOff'], request, {
         handlerNames: ['moveToLevel', 'moveToLevelWithOnOff'],
         request: () => this.moveTarget(request),
@@ -166,8 +180,10 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    * Handle step command
    */
   override async step(request: LevelControl.StepRequest): Promise<void> {
-    // Execute user handler, falling back to the handler of the twin command
-    if (!this.ignoredWhileOff(request)) {
+    // Execute user handler, falling back to the handler of the twin command.
+    // matter.js refuses a step size of 0, and a step while the level is
+    // unknown, so the plugin is not told about those.
+    if (request.stepSize !== 0 && this.levelKnown() && !this.ignoredWhileOff(request)) {
       await this.runHandler(['step', 'stepWithOnOff'], request, {
         handlerNames: ['moveToLevel', 'moveToLevelWithOnOff'],
         request: () => this.stepTarget(request),
@@ -223,8 +239,9 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    */
   override async moveWithOnOff(request: LevelControl.MoveRequest): Promise<void> {
     // Execute user handler, falling back to the plain move handler.
-    // matter.js refuses a rate of 0, so the plugin is not told about that one.
-    if (request.rate !== 0) {
+    // matter.js refuses a rate of 0, and a move while the level is unknown,
+    // so the plugin is not told about those.
+    if (request.rate !== 0 && this.levelKnown()) {
       await this.runHandler(['moveWithOnOff', 'move'], request, {
         handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
         request: () => this.moveTarget(request),
@@ -239,11 +256,15 @@ export class HomebridgeLevelControlServer extends LevelControlServer {
    * Handle stepWithOnOff command
    */
   override async stepWithOnOff(request: LevelControl.StepRequest): Promise<void> {
-    // Execute user handler, falling back to the plain step handler
-    await this.runHandler(['stepWithOnOff', 'step'], request, {
-      handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
-      request: () => this.stepTarget(request),
-    })
+    // Execute user handler, falling back to the plain step handler. matter.js
+    // refuses a step size of 0, and a step while the level is unknown, so the
+    // plugin is not told about those.
+    if (request.stepSize !== 0 && this.levelKnown()) {
+      await this.runHandler(['stepWithOnOff', 'step'], request, {
+        handlerNames: ['moveToLevelWithOnOff', 'moveToLevel'],
+        request: () => this.stepTarget(request),
+      })
+    }
 
     // Only reached if handler succeeded
     await super.stepWithOnOff(request)
