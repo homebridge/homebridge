@@ -2827,6 +2827,40 @@ describe('an attribute the cluster does not have, on a real node', () => {
     expect(stateOf(endpoint, 'onOff').onOff).toBe(true)
     expect(warnings()).toEqual([])
   })
+
+  it.each([
+    { currentLevel: 300, used: 254 },
+    { currentLevel: 0, used: 1 },
+  ])('warns for a level of $currentLevel outside the range, which matter.js quietly changes to $used', async ({ currentLevel, used }) => {
+    // matter.js 0.18.2 keeps the level within the range at startup instead of
+    // refusing the registration, so the plugin would never hear of it
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel, minLevel: 1, maxLevel: 254 },
+      },
+    })
+
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(used)
+    expect(warnings()).toEqual([
+      `Matter accessory "Test": its levelControl currentLevel of ${currentLevel} is outside the level range of 1 to 254, so Matter uses ${used}. `
+      + 'Please send a level within that range: a level runs from 1 to 254, not from 0 to 100, and an accessory that is off is turned off with the onOff cluster. '
+      + 'See https://developers.homebridge.io/#/api/matter-state#value-ranges',
+    ])
+  })
+
+  it('does not warn for a level within the range', async () => {
+    await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 1, minLevel: 1, maxLevel: 254 },
+      },
+    })
+
+    expect(warnings()).toEqual([])
+  })
 })
 
 describe('the energy mode of a device energy management device, on a real node', () => {
