@@ -12,6 +12,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - ci: replace the wiki discord notification action, which crashed on an edit summary
 - fix(matter): tell a plugin only about the level commands matter.js carries out
 - fix(matter): tell a plugin to stop identifying when an effect ends it early
+- fix(matter): warn when a plugin registers a level outside the accessory's range
 
 ### Homebridge Dependencies
 
