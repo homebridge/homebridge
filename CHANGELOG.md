@@ -16,6 +16,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): do not call on/off handlers after a plugin's own with-on/off level handler
 - feat(api): add replaceController to PlatformAccessory, to give a running camera new options without a restart (#4081) (@hjdhjd)
 - docs: add QNAP to the readme's install list (#4082) (@tasict)
+- chore: raise the minimum Node.js 22 version to 22.20.0, which hap-nodejs 2.4.0 needs
 
 ### Homebridge Dependencies
 

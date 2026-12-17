@@ -175,7 +175,7 @@ Options:
 
 ### Node.js requirements
 
-- Supported versions: Node.js ^22.12.0 || ^24 || ^26
+- Supported versions: Node.js ^22.20.0 || ^24 || ^26
 
 ## Project Architecture
 
