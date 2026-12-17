@@ -14,6 +14,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): tell a plugin to stop identifying when an effect ends it early
 - fix(matter): warn when a plugin registers a level outside the accessory's range
 - fix(matter): do not call on/off handlers after a plugin's own with-on/off level handler
+- chore: raise the minimum Node.js 22 version to 22.20.0, which hap-nodejs 2.4.0 needs
 - chore(deps): dependency updates
 
 ### Homebridge Dependencies
