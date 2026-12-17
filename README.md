@@ -91,6 +91,20 @@ HomeKit communities can also be found on both [Discord](https://discord.gg/RcV7f
 
 [Install Homebridge on Synology DSM 7](https://github.com/homebridge/homebridge/wiki/Install-Homebridge-on-Synology-DSM)
 
+---
+
+<img align="left" src="https://developers.homebridge.io/qnap-homebridge-manager/img/icon-256.png" alt="qnap" height="75" width="75"/>
+
+### QNAP
+
+[QNAP Homebridge Manager](https://developers.homebridge.io/qnap-homebridge-manager/) is an app for the QTS desktop that runs one or more Homebridge instances in Docker, each with its own address on your network, and upgrades them with automatic rollback. It needs a QNAP NAS with an x86_64 CPU running QTS 5, and Container Station. The app's interface is in Traditional Chinese and Japanese.
+
+1. Download `Homebridge_<version>_x86_64.qpkg` from the [latest release](https://github.com/homebridge/qnap-homebridge-manager/releases/latest).
+2. In QTS, open **App Center**, choose **Install Manually** (the icon at the top right) and select the file. The package is not signed by QNAP: if App Center refuses it, allow the installation of apps without a valid digital signature in App Center's settings, then try again.
+3. Open **Homebridge** from the QTS main menu and add your first Homebridge.
+
+See the [installation guide](https://developers.homebridge.io/qnap-homebridge-manager/#install) for details. On other QNAP models, [set up Homebridge in Container Station](https://github.com/homebridge/docker-homebridge/wiki/Homebridge-on-QNAP) by hand.
+
 ### Other Platforms
 
 [Other Platforms](https://github.com/homebridge/homebridge/wiki/Other-Platforms)
