@@ -3,6 +3,7 @@ import type { SerializedPlatformAccessory } from './platformAccessory.js'
 import {
   Accessory,
   AccessoryEventTypes,
+  CameraController,
   Categories,
   Characteristic,
   RemoteController,
@@ -23,6 +24,26 @@ function createAccessory(name = 'TestAccessory', category?: Categories): Platfor
     doing: 234,
   }
   return accessory
+}
+
+// A camera in the legacy form with the least its constructor takes. No test streams from it.
+function createCamera(): CameraController {
+  return new CameraController({
+    delegate: {
+      handleSnapshotRequest: vi.fn(),
+      handleStreamRequest: vi.fn(),
+      prepareStream: vi.fn(),
+    },
+    streamingOptions: {
+      supportedCryptoSuites: [],
+      video: {
+        codec: { levels: [], profiles: [] },
+        resolutions: [
+          [1280, 720, 30],
+        ],
+      },
+    },
+  })
 }
 
 describe('platformAccessory', () => {
@@ -197,6 +218,20 @@ describe('platformAccessory', () => {
       const controller = new RemoteController()
       accessory.removeController(controller)
       expect(spy).toHaveBeenCalledExactlyOnceWith(controller)
+    })
+  })
+
+  describe('platformAccessory.prototype.replaceController', () => {
+    it('should forward replaceController correctly', () => {
+      const accessory = createAccessory()
+      const spy = vi.spyOn(accessory._associatedHAPAccessory, 'replaceController').mockImplementationOnce(() => {
+        // do nothing
+      })
+
+      const controller = createCamera()
+      const replacement = createCamera()
+      accessory.replaceController(controller, replacement)
+      expect(spy).toHaveBeenCalledExactlyOnceWith(controller, replacement)
     })
   })
 
