@@ -15,6 +15,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): warn when a plugin registers a level outside the accessory's range
 - fix(matter): do not call on/off handlers after a plugin's own with-on/off level handler
 - feat(api): add replaceController to PlatformAccessory, to give a running camera new options without a restart (#4081) (@hjdhjd)
+- docs: add QNAP to the readme's install list (#4082) (@tasict)
 
 ### Homebridge Dependencies
 
