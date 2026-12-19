@@ -2,7 +2,7 @@
 
 All notable changes to `homebridge` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
-## v2.6.0 (Pending Release)
+## v2.6.0 (2026-12-20)
 
 ### ⚠️ Upgrade notes
 
