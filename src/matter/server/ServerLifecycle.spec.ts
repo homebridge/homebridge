@@ -1086,12 +1086,15 @@ describe('serverLifecycle — BasicInformation identity (#3996)', () => {
     vi.restoreAllMocks()
   })
 
-  async function basicInformationFor(config: Record<string, unknown>) {
+  async function nodeOptionsFor(config: Record<string, unknown>) {
     const deps = createMockDeps()
     Object.assign(deps.config, config)
     await lifecycle.start(deps)
-    const options = vi.mocked(MatterServerNode.create).mock.calls[0][0] as any
-    return options.basicInformation
+    return vi.mocked(MatterServerNode.create).mock.calls[0][0] as any
+  }
+
+  async function basicInformationFor(config: Record<string, unknown>) {
+    return (await nodeOptionsFor(config)).basicInformation
   }
 
   it('reports the plugin manufacturer and model for an external accessory', async () => {
@@ -1157,6 +1160,36 @@ describe('serverLifecycle — BasicInformation identity (#3996)', () => {
     })
 
     expect(basicInformation.productName).toHaveLength(32)
+  })
+
+  it('caps the name a bridge announces at the 32 bytes the DN key allows', async () => {
+    // A child bridge named after its plugin can be longer than the device
+    // name of the commissionable announcement may be
+    const options = await nodeOptionsFor({
+      externalAccessory: false,
+      displayName: '@homebridge-plugins/homebridge-example 1A2B',
+    })
+
+    expect(options.productDescription.name).toBe('@homebridge-plugins/homebridge-e')
+  })
+
+  it('cuts an announced name between characters, not inside one', async () => {
+    // Eleven 3-byte characters are 33 bytes: the eleventh must go whole
+    const options = await nodeOptionsFor({
+      externalAccessory: false,
+      displayName: '客廳冷氣與空氣清淨機的橋接器',
+    })
+
+    expect(options.productDescription.name).toBe('客廳冷氣與空氣清淨機')
+  })
+
+  it('announces a short bridge name as it is', async () => {
+    const options = await nodeOptionsFor({
+      externalAccessory: false,
+      displayName: 'Homebridge ABCD',
+    })
+
+    expect(options.productDescription.name).toBe('Homebridge ABCD')
   })
 })
 
