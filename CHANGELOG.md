@@ -19,6 +19,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - chore: raise the minimum Node.js 22 version to 22.20.0, which hap-nodejs 2.4.0 needs
 - fix(matter): cap the name a bridge announces at the 32 bytes the DN key allows (#4085) (@tasict)
 - ci: show the published version and its npm link in the release job's summary
+- docs: fix the api comments' links to the hap-nodejs reference
 
 ### Homebridge Dependencies
 
