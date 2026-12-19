@@ -3,13 +3,63 @@ name: Wiki Changed Discord Notifications
 on:
   gollum
 
+permissions:
+  contents: read
+
 jobs:
   notify:
     runs-on: ubuntu-latest
     steps:
-      # Pinned to a commit (the tip of `main` on 2026-11-15): this action is given the Discord webhook
-      # secret, so it must not follow a branch that can change without a review here.
-      - uses: oznu/gh-wiki-edit-discord-notification@dfc866fd048f04c239ad113eef3c6c73504d333e # main
+      - uses: actions/github-script@v9
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_WIKI_EDIT }}
         with:
-          discord-webhook-url: ${{ secrets.DISCORD_WEBHOOK_WIKI_EDIT }}
-          ignore-collaborators: true
+          script: |
+            const { repository, sender, pages = [] } = context.payload
+
+            // Edits by people who can push to the repo are not announced. If the check
+            // fails, the edit is announced anyway: an extra post is better than a lost one.
+            try {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...context.repo, username: sender.login })
+              if (['admin', 'write'].includes(data.permission)) {
+                core.info(`Not announcing: ${sender.login} has ${data.permission} access.`)
+                return
+              }
+              core.info(`Announcing: ${sender.login} has ${data.permission} access.`)
+            } catch (error) {
+              core.warning(`Could not check ${sender.login}'s access, announcing anyway: ${error.message}`)
+            }
+
+            // Discord rejects a field value over 1024 characters and a title over 256.
+            const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+            const embeds = pages.map(page => ({
+              author: {
+                name: `${repository.full_name} wiki`,
+                url: `${repository.html_url}/wiki`,
+                icon_url: repository.owner.avatar_url,
+              },
+              title: cut(page.title, 256),
+              url: page.html_url,
+              description: `[View Changes](${page.html_url}/_compare/${page.sha})`,
+              fields: page.summary ? [{ name: 'User Change Description', value: cut(page.summary, 1024) }] : [],
+              footer: { text: `Page ${page.action} by ${sender.login}.` },
+            }))
+
+            // Discord takes at most 10 embeds in one message.
+            for (let i = 0; i < embeds.length; i += 10) {
+              const response = await fetch(process.env.DISCORD_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  username: 'github-actions',
+                  avatar_url: 'https://avatars.githubusercontent.com/in/15368',
+                  embeds: embeds.slice(i, i + 10),
+                }),
+              })
+              if (!response.ok) {
+                core.setFailed(`Discord refused the message: ${response.status} ${await response.text()}`)
+                return
+              }
+            }
+            core.info(`Announced ${embeds.length} page edit(s).`)

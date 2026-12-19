@@ -36,13 +36,28 @@ describe('homebridgeLevelControlServer', () => {
       get: () => mockEndpoint,
       configurable: true,
     })
-    // A level control without the on/off coupling, so no command is ignored
-    // for a device that is off (realNode.spec.ts covers that on a real light)
+    // The transaction of the command, which marks an on/off a level handler
+    // already did. Taking the state lock does nothing here.
+    Object.defineProperty(behavior, 'context', {
+      value: {
+        transaction: {
+          addResources: async () => {},
+          begin: async () => {},
+        },
+      },
+    })
+    // An endpoint without an On/Off cluster, so no command is ignored for a
+    // device that is off (realNode.spec.ts covers that on a real light)
     Object.defineProperty(behavior, 'state', {
-      value: { options: {} },
+      value: { options: {}, currentLevel: 100 },
     })
     Object.defineProperty(behavior, 'features', {
       value: { onOff: false },
+    })
+    Object.defineProperty(behavior, 'agent', {
+      value: {
+        has: () => false,
+      },
     })
 
     // Mock super methods to prevent actual execution

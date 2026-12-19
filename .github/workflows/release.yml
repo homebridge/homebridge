@@ -146,6 +146,21 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Published Version: $VERSION"
 
+      - name: Add Publish Summary
+        env:
+          VERSION: ${{ steps.get-published-version.outputs.version }}
+          NPM_TAG: ${{ needs.determine-npm-tag.outputs.npm_tag }}
+        run: |
+          {
+            echo "## Published Homebridge"
+            echo
+            echo "| Property | Value |"
+            echo "| --- | --- |"
+            echo "| Version | \`v$VERSION\` |"
+            echo "| npm tag | \`$NPM_TAG\` |"
+            echo "| Package | [View on npm](https://www.npmjs.com/package/homebridge/v/$VERSION) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   github-releases-to-discord:
     name: Discord Webhooks
     needs: [determine-npm-tag, publish-to-npm]

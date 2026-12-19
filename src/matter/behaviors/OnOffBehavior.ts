@@ -4,10 +4,24 @@
  * Handles on/off commands for lights, switches, and outlets
  */
 
+import type { ActionContext } from '@matter/main'
+
 import { OnOffServer } from '@matter/main/behaviors/on-off'
 
 import { registryOf } from './EndpointContext.js'
 import { lockStateForWrite } from './stateLock.js'
+
+/** The transactions of level commands whose plugin handler switched the device on or off itself */
+const onOffHandledByLevel = new WeakSet<object>()
+
+/**
+ * Note that the plugin's "with on/off" level handler already switched the
+ * device, so the on or off that matter.js runs for the same command does not
+ * call the plugin's on/off handlers.
+ */
+export function pluginHandledOnOff(context: ActionContext): void {
+  onOffHandledByLevel.add(context.transaction)
+}
 
 export class HomebridgeOnOffServer extends OnOffServer {
   override async initialize(): Promise<void> {
@@ -37,9 +51,11 @@ export class HomebridgeOnOffServer extends OnOffServer {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
-    // Execute user handler
-    await registry.executeHandler(endpointId, 'onOff', 'on')
-    await lockStateForWrite(this)
+    // Execute user handler, unless the plugin's level handler already did it
+    if (!onOffHandledByLevel.has(this.context.transaction)) {
+      await registry.executeHandler(endpointId, 'onOff', 'on')
+      await lockStateForWrite(this)
+    }
 
     // Only reached if handler succeeded - update Matter state
     await super.on()
@@ -55,9 +71,11 @@ export class HomebridgeOnOffServer extends OnOffServer {
     const endpointId = this.endpoint.id
     const registry = registryOf(this.endpoint)
 
-    // Execute user handler
-    await registry.executeHandler(endpointId, 'onOff', 'off')
-    await lockStateForWrite(this)
+    // Execute user handler, unless the plugin's level handler already did it
+    if (!onOffHandledByLevel.has(this.context.transaction)) {
+      await registry.executeHandler(endpointId, 'onOff', 'off')
+      await lockStateForWrite(this)
+    }
 
     // Only reached if handler succeeded - update Matter state
     await super.off()

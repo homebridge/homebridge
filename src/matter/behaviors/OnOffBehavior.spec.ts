@@ -41,6 +41,16 @@ describe('homebridgeOnOffServer', () => {
       get: () => mockEndpoint,
       configurable: true,
     })
+    // The transaction of the command, which marks an on/off a level handler
+    // already did. Taking the state lock does nothing here.
+    Object.defineProperty(behavior, 'context', {
+      value: {
+        transaction: {
+          addResources: async () => {},
+          begin: async () => {},
+        },
+      },
+    })
     Object.defineProperty(behavior, 'state', {
       get: () => mockState,
       set: (value) => {

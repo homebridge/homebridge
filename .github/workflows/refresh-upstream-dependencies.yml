@@ -1,6 +1,7 @@
 # Refresh Homebridge Upstream Dependencies
-# Bumps upstream Homebridge packages (@homebridge/hap-nodejs) on the highest alpha-* / beta-* branch via a PR that
-# auto-merges when the branch's required checks pass; merging publishes a prerelease.
+# Bumps upstream packages (@homebridge/hap-nodejs, and @matter/main + @matter/nodejs to the matter.js nightlies) on the
+# highest alpha-* / beta-* branch via a PR that auto-merges when the branch's required checks pass; merging publishes a
+# prerelease.
 # Runs daily at 06:47 UTC for all streams; each branch holds its own bot config.
 name: Refresh Homebridge Upstream Dependencies
 run-name: Refresh Homebridge Upstream Dependencies (${{ inputs.stream || 'all' }})

@@ -207,6 +207,39 @@ function lacksCluster(endpoint: Endpoint | undefined, clusterName: string): bool
   }
 }
 
+/** Where a plugin author can read about the ranges of Matter values */
+const VALUE_RANGES_DOCS = 'https://developers.homebridge.io/#/api/matter-state#value-ranges'
+
+/**
+ * Warn when a plugin declares a level outside the endpoint's minimum and
+ * maximum level. matter.js used to refuse the registration for such a level;
+ * since 0.18.2 it quietly keeps the level within the range instead, so the
+ * plugin would never learn that its value is wrong. A percentage, or a
+ * brightness of 0 on a light whose lowest level is 1, are the usual causes.
+ */
+function warnForLevelOutOfRange(label: string, declared: Record<string, unknown>, endpoint: Endpoint | undefined): void {
+  const level = declared.currentLevel
+  if (typeof level !== 'number') {
+    return
+  }
+  let range: { minLevel?: number, maxLevel?: number } | undefined
+  try {
+    range = (endpoint?.state as Record<string, { minLevel?: number, maxLevel?: number }> | undefined)?.levelControl
+  } catch {
+    // never let a check that only warns stop a registration
+    return
+  }
+  const min = range?.minLevel
+  const max = range?.maxLevel
+  if (typeof min !== 'number' || typeof max !== 'number' || (level >= min && level <= max)) {
+    return
+  }
+  const used = Math.min(max, Math.max(min, level))
+  log.warn(`Matter accessory "${label}": its levelControl currentLevel of ${level} is outside the level range of ${min} to ${max}, so Matter uses ${used}. `
+    + `Please send a level within that range: a level runs from ${min} to ${max}, not from 0 to 100, and an accessory that is off is turned off with the onOff cluster. `
+    + `See ${VALUE_RANGES_DOCS}`)
+}
+
 /**
  * A copy of the cluster state a plugin declares for an accessory and its parts.
  */
@@ -244,6 +277,23 @@ export class AccessoryManager {
    * The first two arguments are unused, but kept to keep consistency with the HAP accessory registration function signature.
    */
   async registerAccessory(
+    pluginIdentifier: string,
+    platformName: string,
+    accessory: MatterAccessory,
+    deps: AccessoryManagerDeps,
+  ): Promise<void> {
+    try {
+      await this.attemptRegistration(pluginIdentifier, platformName, accessory, deps)
+    } catch (error) {
+      // Logged here so every refusal says why, including the ones made before
+      // anything is built (a duplicate UUID, a missing field, a full bridge).
+      // A caller that skips the accessory relies on this.
+      log.error(`Failed to register Matter accessory ${accessory?.displayName ?? accessory?.UUID}:`, error)
+      throw error
+    }
+  }
+
+  private async attemptRegistration(
     _pluginIdentifier: string,
     _platformName: string,
     accessory: MatterAccessory,
@@ -551,7 +601,6 @@ export class AccessoryManager {
       await this.finalizeAccessoryRegistration(accessory, endpoint, internalParts, deps)
       deps.accessoryCache?.release(accessory.UUID)
     } catch (error) {
-      log.error(`Failed to register Matter accessory ${accessory.displayName}:`, error)
       this.forgetFailedRegistration(accessory.UUID, deps)
       throw deviceErrorFrom('Failed to register accessory', error)
     }
@@ -594,6 +643,9 @@ export class AccessoryManager {
         if (unknown.length > 0) {
           log.warn(`Matter accessory "${label}": the ${clusterName} cluster has no attribute named ${unknown.map(name => `"${name}"`).join(', ')}. `
             + 'It was left out. Please check the spelling.')
+        }
+        if (clusterName === 'levelControl') {
+          warnForLevelOutOfRange(label, declared as Record<string, unknown>, target)
         }
       }
     }

@@ -1,4 +1,5 @@
 import type {
+  CameraController,
   Controller,
   ControllerConstructor,
   SerializedAccessory,
@@ -144,7 +145,7 @@ export class PlatformAccessory<T extends UnknownContext = UnknownContext> extend
 
   /**
    * Configures a new controller for the given accessory.
-   * See {@link https://developers.homebridge.io/HAP-NodeJS/classes/accessory.html#configurecontroller | Accessory.configureController}.
+   * See {@link https://developers.homebridge.io/hap-nodejs/classes/Accessory.html#configurecontroller | Accessory.configureController}.
    *
    * @param controller
    */
@@ -154,12 +155,23 @@ export class PlatformAccessory<T extends UnknownContext = UnknownContext> extend
 
   /**
    * Removes a configured controller from the given accessory.
-   * See {@link https://developers.homebridge.io/HAP-NodeJS/classes/accessory.html#removecontroller | Accessory.removeController}.
+   * See {@link https://developers.homebridge.io/hap-nodejs/classes/Accessory.html#removecontroller | Accessory.removeController}.
    *
    * @param controller
    */
   public removeController(controller: Controller): void {
     this._associatedHAPAccessory.removeController(controller)
+  }
+
+  /**
+   * Replaces a camera's configured controller with another while Homebridge runs, for a camera whose options changed.
+   * See {@link https://developers.homebridge.io/hap-nodejs/classes/Accessory.html#replacecontroller | Accessory.replaceController}.
+   *
+   * @param controller
+   * @param replacement
+   */
+  public replaceController(controller: CameraController, replacement: CameraController): void {
+    this._associatedHAPAccessory.replaceController(controller, replacement)
   }
 
   /**

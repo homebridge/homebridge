@@ -440,6 +440,264 @@ describe('levelControl on a real node', () => {
 
     await expect(invoke(endpoint, 'levelControl', 'stop', options)).resolves.toBeUndefined()
   })
+
+  /** A dimmable light that records every level command its plugin is told about. */
+  async function recordingLight(currentLevel: number | null) {
+    const calls: string[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        // The plugin types leave out null, which Matter uses for an unknown level
+        levelControl: { currentLevel: currentLevel as number, minLevel: 1, maxLevel: 254 },
+      },
+      handlers: {
+        levelControl: {
+          moveToLevelWithOnOff: async () => {
+            calls.push('moveToLevelWithOnOff')
+          },
+          move: async () => {
+            calls.push('move')
+          },
+          moveWithOnOff: async () => {
+            calls.push('moveWithOnOff')
+          },
+          step: async () => {
+            calls.push('step')
+          },
+          stepWithOnOff: async () => {
+            calls.push('stepWithOnOff')
+          },
+        },
+      },
+    })
+    return { endpoint, calls }
+  }
+
+  /** A dimmable light whose plugin records its level and on/off calls, with the given level handler. */
+  async function poweredLight(onOff: boolean, levelHandler: 'moveToLevelWithOnOff' | 'moveToLevel') {
+    const calls: string[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff },
+        levelControl: { currentLevel: 200 },
+      },
+      handlers: {
+        onOff: {
+          on: async () => {
+            calls.push('on')
+          },
+          off: async () => {
+            calls.push('off')
+          },
+        },
+        levelControl: {
+          [levelHandler]: async (request: { level: number }) => {
+            calls.push(`level ${request.level}`)
+          },
+        },
+      },
+    })
+    return { endpoint, calls }
+  }
+
+  it.each([
+    {
+      from: 'off',
+      onOff: false,
+      level: 100,
+      turnsOn: true,
+    },
+    {
+      from: 'on',
+      onOff: true,
+      level: 1,
+      turnsOn: false,
+    },
+  ])('does not call on/off for a with-on/off level command from $from when the plugin has a with-on/off handler', async ({ onOff, level, turnsOn }) => {
+    // The plugin's with-on/off handler switches the device itself, as it had to
+    // before matter.js 0.18.2. An on handler that restores the last level would
+    // otherwise put back the old level (200) straight after the new one.
+    const { endpoint, calls } = await poweredLight(onOff, 'moveToLevelWithOnOff')
+
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
+    await settle()
+
+    expect(calls).toEqual([`level ${level}`])
+    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(level)
+  })
+
+  it.each([
+    {
+      from: 'off',
+      onOff: false,
+      level: 100,
+      call: 'on',
+      turnsOn: true,
+    },
+    {
+      from: 'on',
+      onOff: true,
+      level: 1,
+      call: 'off',
+      turnsOn: false,
+    },
+  ])('calls $call for a with-on/off level command from $from when the plugin has only a plain level handler', async ({ onOff, level, call, turnsOn }) => {
+    const { endpoint, calls } = await poweredLight(onOff, 'moveToLevel')
+
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
+    await settle()
+
+    expect(calls).toEqual([`level ${level}`, call])
+    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+  })
+
+  it('still calls the on handler for an On command after a with-on/off level command', async () => {
+    const { endpoint, calls } = await poweredLight(true, 'moveToLevelWithOnOff')
+    await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level: 1, transitionTime: 0, ...options })
+
+    await invoke(endpoint, 'onOff', 'on', {})
+    await settle()
+
+    expect(calls).toEqual(['level 1', 'on'])
+  })
+
+  it.each(['step', 'stepWithOnOff'])('does not tell the plugin about a %s of size 0, which matter.js refuses', async (command) => {
+    // The plugin would move the light, and Matter would not
+    const { endpoint, calls } = await recordingLight(100)
+
+    await expect(invoke(endpoint, 'levelControl', command, {
+      stepMode: 0,
+      stepSize: 0,
+      transitionTime: 0,
+      ...options,
+    })).rejects.toThrow(/step size of 0/)
+
+    expect(calls).toEqual([])
+  })
+
+  it.each([
+    {
+      command: 'move',
+      request: { moveMode: 0, rate: 10 },
+    },
+    {
+      command: 'moveWithOnOff',
+      request: { moveMode: 0, rate: 10 },
+    },
+    {
+      command: 'step',
+      request: { stepMode: 0, stepSize: 10, transitionTime: 0 },
+    },
+    {
+      command: 'stepWithOnOff',
+      request: { stepMode: 0, stepSize: 10, transitionTime: 0 },
+    },
+  ])('does not tell the plugin about a $command while the level is unknown, which matter.js refuses', async ({ command, request }) => {
+    const { endpoint, calls } = await recordingLight(null)
+
+    await expect(invoke(endpoint, 'levelControl', command, {
+      ...request,
+      ...options,
+    })).rejects.toThrow(/CurrentLevel is null/)
+
+    expect(calls).toEqual([])
+  })
+
+  it('does not tell the plugin about a volume change while the speaker is muted, which matter.js ignores', async () => {
+    // A speaker's level control has no OnOff feature, and its On/Off cluster is
+    // its mute. matter.js ignores a level command while it is off all the same.
+    const levels: number[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.Speaker,
+      clusters: {
+        onOff: { onOff: false },
+        levelControl: { currentLevel: 50 },
+      },
+      handlers: {
+        levelControl: {
+          moveToLevel: async (request: { level: number }) => {
+            levels.push(request.level)
+          },
+        },
+      },
+    })
+
+    await invoke(endpoint, 'levelControl', 'moveToLevel', { level: 100, transitionTime: 0, ...options })
+
+    expect(levels).toEqual([])
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(50)
+  })
+})
+
+describe('an identify that ends early, on a real node', () => {
+  /** A dimmable light whose plugin records each identify time it is told. */
+  async function identifyingLight() {
+    const times: number[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 100 },
+      },
+      handlers: {
+        identify: {
+          identify: async (request: { identifyTime: number }) => {
+            times.push(request.identifyTime)
+          },
+        },
+      },
+    })
+    return { endpoint, times }
+  }
+
+  it.each([
+    { effect: 'Stop', effectIdentifier: 255 },
+    { effect: 'Blink', effectIdentifier: 0 },
+  ])('tells the plugin to stop when a $effect effect ends the identify early', async ({ effectIdentifier }) => {
+    // Since matter.js 0.18.2 the effect ends the identify in matter.js alone,
+    // and does not reach the plugin, which would carry on identifying
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await invoke(endpoint, 'identify', 'triggerEffect', { effectIdentifier, effectVariant: 0 })
+    await settle()
+
+    expect(times).toEqual([10, 0])
+    expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+  })
+
+  it('tells the plugin once when a controller stops the identify itself', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 0 })
+    await settle()
+
+    expect(times).toEqual([10, 0])
+  })
+
+  it('does not tell the plugin when the identify runs its course', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 1 })
+
+    await new Promise(resolve => setTimeout(resolve, 1500))
+
+    expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+    expect(times).toEqual([1])
+  })
+
+  it('does not tell the plugin when the accessory closes while it identifies', async () => {
+    const { endpoint, times } = await identifyingLight()
+    await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
+
+    await endpoint.close()
+    await settle()
+
+    expect(times).toEqual([10])
+  })
 })
 
 describe('serviceArea on a real node', () => {
@@ -1307,6 +1565,66 @@ describe('colorControl on a real node', () => {
 
     expect(calls).toEqual(['moveToHueAndSaturationLogic', 'moveToHueLogic'])
   })
+
+  // matter.js hands the *Logic methods the transition time in milliseconds, and
+  // the plugin handlers keep the tenths of a second the command carries
+  it.each([
+    [
+      'moveToColorTemperature',
+      'moveToColorTemperatureLogic',
+      { colorTemperatureMireds: 300 },
+    ],
+    [
+      'moveToHueAndSaturation',
+      'moveToHueAndSaturationLogic',
+      { hue: 100, saturation: 200 },
+    ],
+    [
+      'moveToColor',
+      'moveToColorLogic',
+      { colorX: 30000, colorY: 30000 },
+    ],
+    [
+      'moveToHue',
+      'moveToHueLogic',
+      { hue: 50, direction: 0 },
+    ],
+    [
+      'moveToSaturation',
+      'moveToSaturationLogic',
+      { saturation: 150 },
+    ],
+  ])('gives the %s handler the transition time in tenths of a second', async (command, handler, request) => {
+    const transitionTimes: unknown[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.ExtendedColorLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 100 },
+        colorControl: colorState,
+      },
+      handlers: {
+        colorControl: {
+          // the colour features come from the handlers there are
+          moveToHueAndSaturationLogic: async () => {},
+          moveToColorLogic: async () => {},
+          moveToColorTemperatureLogic: async () => {},
+          [handler]: async (args: { transitionTime: number }) => {
+            transitionTimes.push(args.transitionTime)
+          },
+        },
+      },
+    })
+
+    await invoke(endpoint, 'colorControl', command, {
+      ...request,
+      transitionTime: 15,
+      optionsMask: {},
+      optionsOverride: {},
+    })
+
+    expect(transitionTimes).toEqual([15])
+  })
 })
 
 describe('errors a plugin gets back, on a real node', () => {
@@ -1315,12 +1633,13 @@ describe('errors a plugin gets back, on a real node', () => {
       deviceType: deviceTypes.DimmableLight,
       clusters: {
         onOff: { onOff: true },
-        levelControl: { currentLevel: 300 },
+        // matter.js limits a current level outside MinLevel and MaxLevel at startup, so it is the on level that is wrong
+        levelControl: { currentLevel: 100, onLevel: 300 },
       },
     }).then(() => new Error('registered'), failure => failure)
 
     expect(error.message).toMatch(/^Failed to register accessory: /)
-    expect(error.message).toContain('currentLevel')
+    expect(error.message).toContain('onLevel')
     expect(error.message).toContain('254')
     expect(error.cause).toBeInstanceOf(Error)
   })
@@ -1354,11 +1673,11 @@ describe('errors a plugin gets back, on a real node', () => {
 
 describe('a registration that fails, on a real node', () => {
   it('leaves no handlers or part mappings behind, and a corrected retry works', async () => {
-    const light = (currentLevel: number) => ({
+    const light = (onLevel: number) => ({
       deviceType: deviceTypes.DimmableLight,
       clusters: {
         onOff: { onOff: true },
-        levelControl: { currentLevel },
+        levelControl: { currentLevel: 100, onLevel },
       },
       handlers: {
         onOff: {
@@ -1366,7 +1685,7 @@ describe('a registration that fails, on a real node', () => {
         },
       },
     })
-    const withParts = (secondLevel: number) => ({
+    const withParts = (secondOnLevel: number) => ({
       deviceType: deviceTypes.BridgedNode,
       clusters: {},
       parts: [
@@ -1378,7 +1697,7 @@ describe('a registration that fails, on a real node', () => {
         {
           id: 'b',
           displayName: 'B',
-          ...light(secondLevel),
+          ...light(secondOnLevel),
         },
       ],
     })
@@ -2657,6 +2976,40 @@ describe('an attribute the cluster does not have, on a real node', () => {
     } as never)
 
     expect(stateOf(endpoint, 'onOff').onOff).toBe(true)
+    expect(warnings()).toEqual([])
+  })
+
+  it.each([
+    { currentLevel: 300, used: 254 },
+    { currentLevel: 0, used: 1 },
+  ])('warns for a level of $currentLevel outside the range, which matter.js quietly changes to $used', async ({ currentLevel, used }) => {
+    // matter.js 0.18.2 keeps the level within the range at startup instead of
+    // refusing the registration, so the plugin would never hear of it
+    const endpoint = await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel, minLevel: 1, maxLevel: 254 },
+      },
+    })
+
+    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(used)
+    expect(warnings()).toEqual([
+      `Matter accessory "Test": its levelControl currentLevel of ${currentLevel} is outside the level range of 1 to 254, so Matter uses ${used}. `
+      + 'Please send a level within that range: a level runs from 1 to 254, not from 0 to 100, and an accessory that is off is turned off with the onOff cluster. '
+      + 'See https://developers.homebridge.io/#/api/matter-state#value-ranges',
+    ])
+  })
+
+  it('does not warn for a level within the range', async () => {
+    await register({
+      deviceType: deviceTypes.DimmableLight,
+      clusters: {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 1, minLevel: 1, maxLevel: 254 },
+      },
+    })
+
     expect(warnings()).toEqual([])
   })
 })
