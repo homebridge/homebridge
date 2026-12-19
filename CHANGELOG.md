@@ -4,6 +4,14 @@ All notable changes to `homebridge` will be documented in this file. This projec
 
 ## v2.6.0 (Pending Release)
 
+### ⚠️ Upgrade notes
+
+- **For users**: Homebridge needs Node.js 22.20 or later, 24 or 26. Node.js 22.12 to 22.19 are no longer supported.
+- **For developers**: Homebridge now uses matter.js 0.18.2, which changes three things for plugins with Matter accessories:
+  - When an identify is stopped early, your `identify` handler is called again with an `identifyTime` of `0`. Stop any flashing or sound, and do not start it again.
+  - If you only have a `moveToLevel` handler, a level change that also turns the accessory on or off now calls your `on` or `off` handler afterwards. To do both in one handler, add `moveToLevelWithOnOff`. See [DimmableLight](https://developers.homebridge.io/#/matter-device-type/DimmableLight).
+  - Registering an accessory with a `currentLevel` outside its range no longer fails. Matter uses the nearest allowed level, and Homebridge logs a warning. See [value ranges](https://developers.homebridge.io/#/api/matter-state#value-ranges).
+
 ### Changes
 
 - ci: let the dependency bot update matter.js to its nightly builds too
@@ -20,15 +28,16 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): cap the name a bridge announces at the 32 bytes the DN key allows (#4085) (@tasict)
 - ci: show the published version and its npm link in the release job's summary
 - docs: fix the api comments' links to the hap-nodejs reference
+- chore(deps): dependency updates
 
 ### Homebridge Dependencies
 
-- `@homebridge/hap-nodejs` @ `v2.3.1`
+- `@homebridge/hap-nodejs` @ `v2.4.0`
 
 ### Matter Dependencies
 
-- `@matter/main` @ `v0.18.1`
-- `@matter/nodejs` @ `v0.18.1`
+- `@matter/main` @ `v0.18.2`
+- `@matter/nodejs` @ `v0.18.2`
 
 ## v2.5.1 (2026-11-29)
 

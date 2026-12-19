@@ -542,11 +542,11 @@ describe('matterServer storage on real matter.js nodes', () => {
 
     await server.registerPlatformAccessories('homebridge-test', 'Test', [
       light('batch-1'),
-      // a brightness Matter does not allow
+      // an on level Matter does not allow (it limits a current level outside the range itself)
       light('batch-2', {
         clusters: {
           onOff: { onOff: false },
-          levelControl: { currentLevel: 300 },
+          levelControl: { currentLevel: 100, onLevel: 300 },
         },
       }),
       // the same UUID again
