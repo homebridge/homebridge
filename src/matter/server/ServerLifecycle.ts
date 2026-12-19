@@ -397,7 +397,12 @@ export class ServerLifecycle {
 
       if (!deps.config.externalAccessory) {
         nodeOptions.productDescription = {
-          name: displayName,
+          // The DN key of the commissionable announcement holds at most 32
+          // bytes, which a child bridge named after its plugin, or a name of
+          // 11 Chinese or Japanese characters, can exceed. The Matter SDK's
+          // parser cuts at the 32nd byte even inside a character, so cut here
+          // between characters instead.
+          name: truncateUtf8(displayName, 32),
           deviceType: AggregatorEndpointType.deviceType,
         }
       }
