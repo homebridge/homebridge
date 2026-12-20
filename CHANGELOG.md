@@ -6,7 +6,12 @@ All notable changes to `homebridge` will be documented in this file. This projec
 
 ### ⚠️ Upgrade notes
 
+- **For users**: Homebridge now uses HAP-NodeJS 2.4.0. Cameras have a new, modern form for iOS 27, with tiered live views at home, views from away over WebRTC, and recordings which the camera uploads itself. A plugin needs an update to offer it. A camera set up as before keeps working.
 - **For users**: Homebridge needs Node.js 22.20 or later, 24 or 26. Node.js 22.12 to 22.19 are no longer supported.
+- **For users**: every bridge, and every accessory published on its own, raises its configuration number once at its first start on 2.6.0. The Home app reads the accessory again. Pairings, rooms and names stay.
+- **For users**: a member of the home who is not an admin can no longer change a camera's Record Audio setting or its status light, or write Manually Disabled, Firmware Update Enabled or Proximity Control Enabled.
+- **For users**: the log can show warnings which were silent before, about how a plugin declared a characteristic. Each names the characteristic and the line of the plugin's code. Report it to the plugin's author.
+- **For developers**: some HAP-NodeJS types changed, and a TypeScript plugin may need small changes before it builds again. See its [upgrade notes](https://github.com/homebridge/HAP-NodeJS/releases/tag/v2.4.0) and [Upgrading camera plugins](https://github.com/homebridge/HAP-NodeJS/blob/v2.4.0/guides/UpgradingCameraPlugins.md).
 - **For developers**: Homebridge now uses matter.js 0.18.2, which changes three things for plugins with Matter accessories:
   - When an identify is stopped early, your `identify` handler is called again with an `identifyTime` of `0`. Stop any flashing or sound, and do not start it again.
   - If you only have a `moveToLevel` handler, a level change that also turns the accessory on or off now calls your `on` or `off` handler afterwards. To do both in one handler, add `moveToLevelWithOnOff`. See [DimmableLight](https://developers.homebridge.io/#/matter-device-type/DimmableLight).
