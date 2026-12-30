@@ -114,7 +114,7 @@ export abstract class BaseMatterManager {
   protected tornDown = false
 
   /**
-   * Set by the manager once its own set-up is complete: the server is built, and
+   * Set by the manager once its own set-up is complete: the port was free, the server is built, and
    * the listeners for registrations are attached. A plugin can register from then on. On a child
    * bridge the server goes on the network later, once it has the accessories (deferOnline).
    */

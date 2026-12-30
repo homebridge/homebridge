@@ -13,12 +13,15 @@ import type { AccessoryInfo, ServerAccessoryData } from './managerTypes.js'
 import type { CommissioningSnapshot } from './server/FabricManager.js'
 import type { InternalMatterAccessory, MatterAccessory, MatterConfig } from './types.js'
 
+import { AddressInUseError } from '@matter/main'
+
 import { InternalAPIEvent } from '../api.js'
 import { DEFAULT_BRIDGE_DEFAULTS } from '../bridgeService.js'
 import { Logger } from '../logger.js'
 import { PluginManager } from '../pluginManager.js'
 import { User } from '../user.js'
 import { sendToParent } from '../util/ipc.js'
+import { isMatterPortInUse } from '../util/port.js'
 import getVersion from '../version.js'
 import { BaseMatterManager } from './BaseMatterManager.js'
 import { isPortInUseError } from './errorHandler.js'
@@ -37,6 +40,12 @@ const COLON_RE = /:/g
 const DEFER_ONLINE_SETTLE_MS = 2000
 const DEFER_ONLINE_CAP_MS = 45000
 const DEFER_ONLINE_POLL_MS = 500
+
+// How long a Matter port may stay in use before the start counts as failed. After a
+// quick restart of Homebridge, the process of the last run can still hold the port. It
+// is ended after five seconds at the latest (shutdownAndExit() in childBridgeFork.ts).
+const PORT_IN_USE_WAIT_MS = 5000
+const PORT_IN_USE_POLL_MS = 250
 
 export type { ChildBridgeMatterStatusInfo } from './ipc-types.js'
 
@@ -340,6 +349,13 @@ export class ChildBridgeMatterManager extends BaseMatterManager {
       deferOnline: true,
     })
 
+    // Asked now, as the port itself is only opened once the plugin has registered its
+    // accessories: the plugin can then see the failure before it does that work.
+    await this.waitForMatterPort(this.matterServer.port)
+    if (this.tornDown) {
+      return
+    }
+
     await this.matterServer.start()
 
     // Said once the server has started, as on the main bridge: a failed start
@@ -366,6 +382,26 @@ export class ChildBridgeMatterManager extends BaseMatterManager {
     // Deferred-online: bring the node online once the initial plugin
     // registration burst has settled.
     this.runServerWhenSettled(this.matterServer)
+  }
+
+  /**
+   * Wait until no other program holds the Matter port. Fails like the real start does when the
+   * port stays in use. A free port, the normal case, is answered at once.
+   */
+  private async waitForMatterPort(port: number): Promise<void> {
+    const deadline = Date.now() + PORT_IN_USE_WAIT_MS
+    let waiting = false
+
+    while (await isMatterPortInUse(port) && !this.tornDown) {
+      if (Date.now() >= deadline) {
+        throw new AddressInUseError(`Cannot open UDP port ${port} because port is already in use`)
+      }
+      if (!waiting) {
+        waiting = true
+        log.warn(`Matter port ${port} is in use. Waiting up to ${PORT_IN_USE_WAIT_MS / 1000} seconds for it, in case the last run of Homebridge is still stopping...`)
+      }
+      await new Promise(resolve => setTimeout(resolve, PORT_IN_USE_POLL_MS))
+    }
   }
 
   /**
@@ -402,7 +438,7 @@ export class ChildBridgeMatterManager extends BaseMatterManager {
       }
       server.runServer().catch((error: unknown) => {
         // The node is only put on the network now, so this is where a port
-        // that another program holds shows up. It is the same failed start as
+        // that was taken after waitForMatterPort() shows up. It is the same failed start as
         // one in initialize(): before, it was one log line, and the bridge kept
         // reporting its pairing codes for a server that was not running.
         if (this.matterServer !== server) {

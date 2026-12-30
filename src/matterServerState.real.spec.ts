@@ -1,10 +1,11 @@
 import type { Socket } from 'node:dgram'
+import type { MockInstance } from 'vitest'
 
 import type { API, MatterServerState } from './api.js'
 import type { MatterConfig } from './matter/types.js'
 
 import { createSocket } from 'node:dgram'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { PluginType } from './api.js'
 import { ChildBridgeFork } from './childBridgeFork.js'
+import { MatterServer } from './matter/server.js'
 import { Server } from './server.js'
 import { User } from './user.js'
 
@@ -63,6 +65,8 @@ describe('getMatterServerState on a real Matter server', () => {
   let probe: Probe
   let stops: (() => Promise<unknown>)[] = []
   let sequence = 0
+  let logSpies: MockInstance[] = []
+  let forks: { fork: ChildBridgeFork, started: Promise<void> }[] = []
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'hb-matter-state-'))
@@ -82,8 +86,10 @@ describe('getMatterServerState on a real Matter server', () => {
 
   beforeEach(() => {
     // the servers print their pairing codes, and a failed start its error
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    logSpies = [
+      vi.spyOn(console, 'log').mockImplementation(() => {}),
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+    ]
     probe = {
       states: Object.create(null),
     }
@@ -95,6 +101,7 @@ describe('getMatterServerState on a real Matter server', () => {
       await stop()
     }
     stops = []
+    forks = []
     delete (globalThis as any).matterStateProbe
     vi.restoreAllMocks()
   })
@@ -104,11 +111,11 @@ describe('getMatterServerState on a real Matter server', () => {
   })
 
   /** Hold a UDP port, as another program would. */
-  async function holdPort(): Promise<{ port: number, release: () => Promise<void> }> {
-    const socket: Socket = createSocket('udp6')
+  async function holdPort(wanted = 0, type: 'udp4' | 'udp6' = 'udp6'): Promise<{ port: number, release: () => Promise<void> }> {
+    const socket: Socket = createSocket(type)
     await new Promise<void>((resolve, reject) => {
       socket.once('error', reject)
-      socket.bind(0, '::', resolve)
+      socket.bind(wanted, resolve)
     })
     let open = true
     const release = async (): Promise<void> => {
@@ -164,11 +171,25 @@ describe('getMatterServerState on a real Matter server', () => {
     }
   }
 
-  async function startChildBridge(matter: MatterConfig | undefined) {
+  /**
+   * @param matter - the matter block of the child bridge
+   * @param options - for a second start, or a port that Homebridge chooses
+   * @param options.bridge - the bridge of an earlier start
+   * @param options.allocatedPort - what the parent process answers when it is asked for a Matter port
+   */
+  async function startChildBridge(matter: MatterConfig | undefined, options: { bridge?: ReturnType<typeof bridgeConfig>, allocatedPort?: number } = {}) {
     const fork = new ChildBridgeFork()
-    const bridge = bridgeConfig(matter)
+    vi.spyOn(fork, 'requestMatterPort').mockResolvedValue(options.allocatedPort)
+    const bridge = {
+      ...(options.bridge ?? bridgeConfig(undefined)),
+      matter: matter && { ...matter },
+    }
+    let running = true
     const stop = async (): Promise<void> => {
-      await (fork as any).matterManager?.teardown()
+      if (running) {
+        running = false
+        await fork.shutdown()
+      }
     }
     stops.push(stop)
     await fork.loadPlugin({
@@ -187,8 +208,11 @@ describe('getMatterServerState on a real Matter server', () => {
         hideQRCode: true,
       },
     } as Parameters<ChildBridgeFork['loadPlugin']>[0])
-    await fork.startBridge()
+    const started = fork.startBridge()
+    forks.push({ fork, started })
+    await started
     return {
+      bridge,
       stop,
       manager: () => (fork as any).matterManager,
     }
@@ -214,6 +238,9 @@ describe('getMatterServerState on a real Matter server', () => {
     light(),
   ])
   const state = () => probe.api!.getMatterServerState()
+
+  /** Everything Homebridge logged in this test. */
+  const logged = () => logSpies.flatMap(spy => spy.mock.calls).flat().join('\n')
 
   /** Whether the bridge's server is on the network, which the state does not say. */
   const isOnline = (manager: any): boolean => manager.matterServer.isServerRunning()
@@ -285,10 +312,70 @@ describe('getMatterServerState on a real Matter server', () => {
       expect(state()).toBe('stopped')
     }, 20000)
 
-    it('goes from ready to failed when its port is in use', async () => {
+    it('has failed from the constructor on when its port is in use, and another child bridge is not affected', async () => {
       const { port } = await holdPort()
+
+      const { manager } = await startChildBridge({ port })
+
+      expect(probe.states).toEqual({ initialiser: 'starting', constructor: 'failed', didFinishLaunching: 'failed' })
+      expect(probe.api!.isMatterEnabled()).toBe(true)
+      expect(manager().getMatterStatusInfo()).toEqual({
+        commissioned: false,
+        deviceCount: 0,
+        fabricCount: 0,
+        fabrics: [],
+        startFailed: true,
+      })
+      expect(logged()).toContain(`Matter port ${port} is already in use by another application.`)
+      const refused = await registerLight().then(() => undefined, (error: Error) => error.message)
+      expect(refused).toMatch(/failed to start .*already in use/)
+
+      probe.states = Object.create(null)
+      const other = await startChildBridge({ port: await freePort() })
+      expect(probe.states).toEqual({ initialiser: 'starting', constructor: 'ready', didFinishLaunching: 'ready' })
+      await vi.waitFor(() => expect(isOnline(other.manager())).toBe(true), { timeout: 10000, interval: 50 })
+    }, 30000)
+
+    it('keeps its cached accessories when a port that Homebridge chose is in use, and gives them back on the next start', async () => {
+      const allocatedPort = await freePort()
+      const first = await startChildBridge({}, { allocatedPort })
+      await registerLight()
+      await first.stop()
+      const cacheFile = join(User.matterPath(), first.bridge.username.replaceAll(':', ''), 'accessories.json')
+      const cache = readFileSync(cacheFile, 'utf8')
+      expect(cache).toContain(light().UUID)
+
+      const { release } = await holdPort(allocatedPort)
+      probe.states = Object.create(null)
+      const second = await startChildBridge({}, { bridge: first.bridge, allocatedPort })
+      expect(probe.states).toEqual({ initialiser: 'starting', constructor: 'failed', didFinishLaunching: 'failed' })
+      await second.stop()
+      expect(readFileSync(cacheFile, 'utf8')).toBe(cache)
+
+      await release()
+      probe.states = Object.create(null)
+      await startChildBridge({}, { bridge: first.bridge, allocatedPort })
+      expect(probe.states).toMatchObject({ constructor: 'ready', configureMatterAccessory: 'ready' })
+    }, 30000)
+
+    it('waits for a port that the last run still holds for a moment, and then starts', async () => {
+      const { port, release } = await holdPort()
+      setTimeout(release, 1500)
+
+      const { manager } = await startChildBridge({ port })
+
+      expect(probe.states).toEqual({ initialiser: 'starting', constructor: 'ready', didFinishLaunching: 'ready' })
+      expect(logged()).toContain(`Matter port ${port} is in use. Waiting up to 5 seconds for it`)
+      await vi.waitFor(() => expect(isOnline(manager())).toBe(true), { timeout: 10000, interval: 50 })
+    }, 20000)
+
+    // Also shows that the check may count a port as in use when only its IPv4 side is held:
+    // the real server does not start then.
+    it.each(['udp6', 'udp4'] as const)('goes from ready to failed when the port is taken after the check (%s)', async (type) => {
+      const port = await freePort()
       const { manager } = await startChildBridge({ port })
       expect(probe.states).toEqual({ initialiser: 'starting', constructor: 'ready', didFinishLaunching: 'ready' })
+      await holdPort(port, type)
 
       const seen = new Set<MatterServerState>()
       await vi.waitFor(() => {
@@ -301,6 +388,36 @@ describe('getMatterServerState on a real Matter server', () => {
       const refused = await registerLight().then(() => undefined, (error: Error) => error.message)
       expect(refused).toContain('failed to start')
     }, 20000)
+
+    it('ends at once, and starts no server, when Homebridge stops while it waits for the port', async () => {
+      const { port } = await holdPort()
+      const start = vi.spyOn(MatterServer.prototype, 'start')
+      void startChildBridge({ port })
+      await vi.waitFor(() => expect(logged()).toContain('Waiting up to 5 seconds'), { timeout: 5000 })
+
+      const { fork, started } = forks[0]
+      const stoppedAt = Date.now()
+      await fork.shutdown()
+      // the port is still in use here
+      await started
+
+      expect(Date.now() - stoppedAt).toBeLessThan(2000)
+      expect(start).not.toHaveBeenCalled()
+      expect(state()).toBe('stopped')
+      expect(logged()).not.toContain('Failed to initialize')
+    }, 20000)
+
+    it.each([
+      { enabled: false },
+      { enabled: false, externalsOnly: true },
+    ])('does not look at the port for matter=%o', async (matter) => {
+      const { port } = await holdPort()
+
+      await startChildBridge({ ...matter, port })
+
+      expect(state()).toBe('off')
+      expect(logged()).not.toContain('in use')
+    })
 
     it('has failed from the constructor on when its storage can not be used', async () => {
       // a file stands where the folder of the bridge's Matter data has to go
@@ -363,8 +480,7 @@ describe('getMatterServerState on a real Matter server', () => {
       expect(seen).toEqual(['starting', 'ready'])
     }, 20000)
 
-    // a child bridge only finds this when it goes on the network
-    it.runIf(start === startMainBridge)('never says ready when the port is in use', async () => {
+    it('never says ready when the port is in use', async () => {
       const seen = watchState()
       const { port } = await holdPort()
 

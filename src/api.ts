@@ -858,9 +858,9 @@ export interface API {
    * | the plugin's initialiser function | `'starting'` or `'off'` |
    * | the platform's constructor, and everything after it | `'ready'`, `'failed'`, `'stopped'` or `'off'` |
    *
-   * `'ready'` can still become `'failed'` or `'stopped'` later. Two examples: a port that is in use is
-   * only found when a child bridge goes on the network, or matter.js stops the server after an
-   * internal error. Ask again before later work, such as adding a new device.
+   * `'ready'` can still become `'failed'` or `'stopped'` later. Two examples: another program takes
+   * the port of a child bridge just before the bridge goes on the network, or matter.js stops the
+   * server after an internal error. Ask again before later work, such as adding a new device.
    *
    * Keep the `try`/`catch` around the Matter calls too, as the server can stop between this call and
    * the next one.
