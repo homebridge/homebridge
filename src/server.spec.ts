@@ -612,6 +612,64 @@ describe('server', () => {
     })
 
     it.each([
+      { port: '52100', expected: 52100 },
+      { port: 52100, expected: 52100 },
+      { port: 0, expected: 0 },
+      { port: 70000, expected: undefined },
+      { port: 'http', expected: undefined },
+    ])('reads a child bridge port of $port as $expected', async ({ port, expected }) => {
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      await fs.writeJson(configPath, {
+        ...mockConfig,
+        platforms: [
+          {
+            platform: 'TestPlatform',
+            _bridge: { username: '0E:11:22:33:44:01', port },
+          },
+        ],
+        accessories: [
+          {
+            accessory: 'TestAccessory',
+            name: 'Test',
+            _bridge: { username: '0E:11:22:33:44:02', port },
+          },
+        ],
+      })
+
+      const server = new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      })
+      const { platforms, accessories } = (server as any).config
+
+      expect(platforms[0]._bridge.port).toBe(expected)
+      expect(accessories[0]._bridge.port).toBe(expected)
+      expect(errors.mock.calls.flat().filter(message => String(message).includes('_bridge.port'))).toHaveLength(expected === undefined
+        ? 2
+        : 0)
+    })
+
+    it('does not give an external accessory the port of a child bridge that is written as a text', async () => {
+      await fs.writeJson(configPath, {
+        ...mockConfig,
+        ports: { start: 52100, end: 52110 },
+        platforms: [
+          {
+            platform: 'TestPlatform',
+            _bridge: { username: '0E:11:22:33:44:01', port: '52100' },
+          },
+        ],
+      })
+
+      const server = new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      })
+
+      expect(await (server as any).externalPortService.requestPort('AA:AA:AA:AA:AA:01')).toBe(52101)
+    })
+
+    it.each([
       { content: 'null', what: 'null' },
       { content: '[]', what: 'a list' },
       { content: '"text"', what: 'a text' },

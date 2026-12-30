@@ -33,6 +33,7 @@ import { Logger } from './logger.js'
 import { shouldStartMatterServer, stripMatterExternalsOnlyForAccessory, validateMatterExternalsOnly } from './matter/config.js'
 import { User } from './user.js'
 import { validatePin } from './util/pin.js'
+import { readBridgePort } from './util/port.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -1009,6 +1010,8 @@ export class ChildBridgeService {
         : String(error)} Using the bridge settings the child bridge started with.`)
       return
     }
+
+    readBridgePort(bridgeConfig, '_bridge.port')
 
     if (bridgeConfig.matter) {
       if (this.type === PluginType.ACCESSORY) {

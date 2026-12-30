@@ -34,6 +34,7 @@ import { User } from './user.js'
 import { errorMessage } from './util/errorMessage.js'
 import { validMacAddress } from './util/mac.js'
 import { DEFAULT_PIN, validatePin } from './util/pin.js'
+import { parsePort, readBridgePort } from './util/port.js'
 
 // HAP specifies QR error-correction level M or higher for ECC. Set once at
 // module load — qrcode-terminal stores this on the (process-global) module,
@@ -42,20 +43,6 @@ qrcode.setErrorLevel('M')
 
 const log = Logger.internal
 const matterLogger = Logger.withPrefix('Matter/MainManager')
-
-/**
- * Read a TCP port from the config: a whole number from 1 to 65535. A number
- * written as a text ("51826") is taken as that number, as it was by Node.js
- * for a bridge port; anything else gives `undefined`.
- */
-function parsePort(value: unknown): number | undefined {
-  const port = typeof value === 'string' && /^\d+$/.test(value.trim())
-    ? Number(value)
-    : value
-  return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535
-    ? port
-    : undefined
-}
 
 export interface HomebridgeOptions {
   keepOrphanedCachedAccessories?: boolean
@@ -486,13 +473,14 @@ export class Server {
 
     validatePin(config.bridge.pin, 'bridge.pin')
 
-    // No port, or 0, lets the system pick a free one
-    if (config.bridge.port !== undefined && config.bridge.port !== null && config.bridge.port !== 0) {
-      const port = parsePort(config.bridge.port)
-      if (port === undefined) {
-        log.error('Value provided in bridge.port is not valid: it must be a whole number from 1 to 65535. Using a random port instead.')
-      }
-      config.bridge.port = port
+    // Must run before the ports of the child bridges are collected, to keep
+    // them from being given to external accessories.
+    readBridgePort(config.bridge, 'bridge.port')
+    for (const { platform, _bridge } of config.platforms) {
+      readBridgePort(_bridge, `_bridge.port of the platform "${platform}"`)
+    }
+    for (const { accessory, _bridge } of config.accessories) {
+      readBridgePort(_bridge, `_bridge.port of the accessory "${accessory}"`)
     }
 
     // Validate the main bridge HAP config (shape + externalsOnly/enabled coherence).

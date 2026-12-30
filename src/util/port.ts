@@ -1,5 +1,44 @@
 import { createServer } from 'node:net'
 
+import { Logger } from '../logger.js'
+
+const log = Logger.internal
+
+/**
+ * Read a TCP port from the config: a whole number from 1 to 65535. A number
+ * written as a text ("51826") is taken as that number, as it was by Node.js
+ * for a bridge port; anything else gives `undefined`.
+ */
+export function parsePort(value: unknown): number | undefined {
+  const port = typeof value === 'string' && /^\d+$/.test(value.trim())
+    ? Number(value)
+    : value
+  return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535
+    ? port
+    : undefined
+}
+
+/**
+ * Turn the `port` of a bridge block (the main bridge, or the `_bridge` of a
+ * child bridge) into a number, in place. One that is not valid is logged and
+ * taken out, so the bridge gets a random port.
+ *
+ * @param bridge - the block from the config, if there is one
+ * @param setting - the name of the setting, for the message (`bridge.port`)
+ */
+export function readBridgePort(bridge: { port?: number } | undefined, setting: string): void {
+  // No port, or 0, lets the system pick a free one
+  if (!bridge || bridge.port === undefined || bridge.port === null || bridge.port === 0) {
+    return
+  }
+
+  const port = parsePort(bridge.port)
+  if (port === undefined) {
+    log.error(`Value provided in ${setting} is not valid: it must be a whole number from 1 to 65535. Using a random port instead.`)
+  }
+  bridge.port = port
+}
+
 /**
  * Whether another program is listening on a TCP port already.
  *

@@ -1240,6 +1240,22 @@ describe('childBridgeService', () => {
         expect(String(error.mock.calls[0][0])).toContain('Not a valid pin in _bridge.pin: 3145154')
       })
 
+      it.each([
+        { port: '52100', expected: 52100 },
+        { port: 70000, expected: undefined },
+      ])('reads a port of $port as $expected', async ({ port, expected }) => {
+        const error = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+        const { service } = refreshWith({ port, name: 'New Name' })
+
+        await service.refreshConfig()
+
+        expect((service as any).bridgeConfig.name).toBe('New Name')
+        expect((service as any).bridgeConfig.port).toBe(expected)
+        expect(error).toHaveBeenCalledTimes(expected === undefined
+          ? 1
+          : 0)
+      })
+
       it('turns a legacy boolean hap into the object form', async () => {
         const { service } = refreshWith({ hap: false })
 
