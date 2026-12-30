@@ -12,10 +12,18 @@
 <h1>Interface WindowCoveringHandlers</h1></div>
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>WindowCovering cluster handler methods</p>
+<p>Once a handler has returned, Matter holds the new target position, and the
+current position is set to the target at once: Homebridge does not know how
+long the motor takes. Controllers then show the covering as already there.
+A plugin that knows the real position reports it with
+<code>updateAccessoryState()</code> while the covering moves, and again when it stops.</p>
+<p>A covering that does not know its position (open and close only) gets
+<code>upOrOpen</code> for a go-to-percentage command of 0 and <code>downOrClose</code> for any
+other value, as Matter says.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">WindowCoveringHandlers</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#downorclose">downOrClose</a><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#gotoliftpercentage">goToLiftPercentage</a><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">GoToLiftPercentageRequest</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#gototiltpercentage">goToTiltPercentage</a><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">GoToTiltPercentageRequest</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#stopmotion">stopMotion</a><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#uporopen">upOrOpen</a><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L82">src/matter/clusterHandlerMap.ts:82</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L127">src/matter/clusterHandlerMap.ts:127</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -36,27 +44,27 @@
 <h3 class="tsd-anchor-link" id="downorclose"><code class="tsd-tag">Optional</code><span>down<wbr/>Or<wbr/>Close</span><a href="#downorclose" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">downOrClose</span><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L84">src/matter/clusterHandlerMap.ts:84</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L129">src/matter/clusterHandlerMap.ts:129</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="gotoliftpercentage"><code class="tsd-tag">Optional</code><span>go<wbr/>To<wbr/>Lift<wbr/>Percentage</span><a href="#gotoliftpercentage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">goToLiftPercentage</span><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">GoToLiftPercentageRequest</span><span class="tsd-signature-symbol">&gt;</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L86">src/matter/clusterHandlerMap.ts:86</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L131">src/matter/clusterHandlerMap.ts:131</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="gototiltpercentage"><code class="tsd-tag">Optional</code><span>go<wbr/>To<wbr/>Tilt<wbr/>Percentage</span><a href="#gototiltpercentage" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">goToTiltPercentage</span><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">GoToTiltPercentageRequest</span><span class="tsd-signature-symbol">&gt;</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L87">src/matter/clusterHandlerMap.ts:87</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L132">src/matter/clusterHandlerMap.ts:132</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="stopmotion"><code class="tsd-tag">Optional</code><span>stop<wbr/>Motion</span><a href="#stopmotion" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">stopMotion</span><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L85">src/matter/clusterHandlerMap.ts:85</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L130">src/matter/clusterHandlerMap.ts:130</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="uporopen"><code class="tsd-tag">Optional</code><span>up<wbr/>Or<wbr/>Open</span><a href="#uporopen" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">upOrOpen</span><span class="tsd-signature-symbol">?:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/clusterHandlerMap.ts#L83">src/matter/clusterHandlerMap.ts:83</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cb1dea721e00870437dcfd4176e64ba715c7b5d3/src/matter/clusterHandlerMap.ts#L128">src/matter/clusterHandlerMap.ts:128</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
