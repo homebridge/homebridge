@@ -14,6 +14,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - feat(api): add getMatterServerState, so a plugin can see if the Matter server is ready or failed
 - feat(matter): check that a child bridge's matter port is free before its plugin starts
 - fix(matter): keep homebridge running when a plugin does not handle a refused registration
+- fix(matter): show a cluster a plugin adds to a restored accessory at the first start
 
 ### Homebridge Dependencies
 

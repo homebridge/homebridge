@@ -371,9 +371,23 @@ export class AccessoryManager {
             }))
             .sort((left, right) => left.id.localeCompare(right.id)),
         )
+        // A cluster the plugin declares for the first time, such as powerSource
+        // on a sensor that had none, is only composed when the endpoint is
+        // built. Attaching in place left its state out until the next restart.
+        // A cluster the cache already has does not count: the restore had its
+        // chance to compose it, so an unsupported one is not rebuilt at every start.
+        const gainsCluster = (endpoint?: Endpoint, restored?: Record<string, unknown>, wanted?: Record<string, unknown>) =>
+          Object.keys(wanted ?? {}).some(clusterName =>
+            wanted?.[clusterName] !== undefined && restored?.[clusterName] === undefined && lacksCluster(endpoint, clusterName))
+        const partGainsCluster = (accessory.parts ?? []).some((part) => {
+          const restoredPart = existing._parts?.find(candidate => candidate.id === part.id)
+          return gainsCluster(restoredPart?.endpoint, restoredPart?.clusters, part.clusters)
+        })
         const sameShape = (existing.deviceType as { name?: string })?.name === (accessory.deviceType as { name?: string })?.name
           && handlersCovered(existing.handlers, accessory.handlers)
           && partHandlersCovered
+          && !gainsCluster(existing.endpoint, existing.clusters, accessory.clusters)
+          && !partGainsCluster
           && partShape(existing._parts ?? existing.parts) === partShape(accessory.parts)
           && featureShape(existing.features) === featureShape(accessory.features)
           && behaviorKeys(existing.deviceType) === behaviorKeys(accessory.deviceType)

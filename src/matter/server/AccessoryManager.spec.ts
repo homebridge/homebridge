@@ -691,6 +691,102 @@ describe('accessoryManager', () => {
         expect((deps.accessories.get('test-uuid-001') as any).endpoint).not.toEqual(expect.objectContaining({ marker: 'restored-endpoint' }))
       })
 
+      // A plugin update can declare a cluster that has state and no handlers, a
+      // battery on a sensor being the usual one. The endpoint built from the
+      // cache does not have it, so attaching in place left it out until the
+      // restart after.
+      describe('a cluster the plugin declares for the first time', () => {
+        const powerSource = {
+          status: 1,
+          order: 0,
+          description: 'Battery',
+          batPercentRemaining: 200,
+        }
+        const endpointWith = (...clusterNames: string[]) => ({
+          marker: 'restored-endpoint',
+          close: vi.fn(),
+          behaviors: {
+            supported: Object.fromEntries(clusterNames.map(name => [name, {}])),
+          },
+        })
+
+        it('re-registers when the restored accessory lacks it, and keeps its storage', async () => {
+          const deps = createMockDeps()
+          const restored = {
+            ...createMockAccessory(),
+            endpoint: endpointWith('onOff'),
+            registered: false,
+            _restoredFromCache: true,
+          } as any
+          deps.accessories.set('test-uuid-001', restored)
+          const unregisterSpy = vi.spyOn(manager, 'unregisterAccessory')
+
+          const accessory = createMockAccessory()
+          accessory.clusters = { ...accessory.clusters, powerSource }
+          await manager.registerAccessory('homebridge-test', 'TestPlatform', accessory, deps)
+
+          expect(unregisterSpy).toHaveBeenCalledWith('test-uuid-001', deps, { keepStorage: true })
+          expect((deps.accessories.get('test-uuid-001') as any).endpoint).not.toBe(restored.endpoint)
+        })
+
+        it('re-registers when a restored part lacks it', async () => {
+          const deps = createMockDeps()
+          const part = createComposedPart()
+          const restored = {
+            ...createMockAccessory({
+              parts: [part],
+            }),
+            endpoint: endpointWith('onOff'),
+            _parts: [
+              {
+                ...part,
+                endpoint: endpointWith('onOff'),
+              },
+            ],
+            registered: false,
+            _restoredFromCache: true,
+          } as any
+          deps.accessories.set('test-uuid-001', restored)
+          const unregisterSpy = vi.spyOn(manager, 'unregisterAccessory')
+
+          await manager.registerAccessory('homebridge-test', 'TestPlatform', createMockAccessory({
+            parts: [
+              {
+                ...part,
+                clusters: { ...part.clusters, powerSource },
+              },
+            ],
+          } as any), deps)
+
+          expect(unregisterSpy).toHaveBeenCalledWith('test-uuid-001', deps, { keepStorage: true })
+        })
+
+        it('attaches in place when the cache already has it, even if the device type does not support it', async () => {
+          const deps = createMockDeps()
+          const withUnsupported = () => {
+            const accessory = createMockAccessory()
+            accessory.clusters = {
+              ...accessory.clusters,
+              notACluster: { value: 1 },
+            }
+            return accessory
+          }
+          const restored = {
+            ...withUnsupported(),
+            endpoint: endpointWith('onOff'),
+            registered: false,
+            _restoredFromCache: true,
+          } as any
+          deps.accessories.set('test-uuid-001', restored)
+          const unregisterSpy = vi.spyOn(manager, 'unregisterAccessory')
+
+          await manager.registerAccessory('homebridge-test', 'TestPlatform', withUnsupported(), deps)
+
+          expect(unregisterSpy).not.toHaveBeenCalled()
+          expect((deps.accessories.get('test-uuid-001') as any).endpoint).toBe(restored.endpoint)
+        })
+      })
+
       it('treats an omitted feature and an explicit false value as the same shape', async () => {
         const deps = createMockDeps()
         const restored = {
