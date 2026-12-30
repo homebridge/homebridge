@@ -15,6 +15,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - feat(matter): check that a child bridge's matter port is free before its plugin starts
 - fix(matter): keep homebridge running when a plugin does not handle a refused registration
 - chore(deps): dependency updates
+- fix(matter): show a cluster a plugin adds to a restored accessory at the first start
 
 ### Homebridge Dependencies
 
