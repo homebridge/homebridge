@@ -3,6 +3,7 @@
  * Contains shared logic for handling Matter accessory control and state updates
  */
 
+import type { MatterServerState } from '../api.js'
 import type { PluginManager } from '../pluginManager.js'
 import type { SerializedMatterAccessory } from './accessoryCache.js'
 import type { InternalMatterAccessory, MatterAccessory } from './types.js'
@@ -105,6 +106,34 @@ export abstract class BaseMatterManager {
       return false
     }
     return this.matterServer !== undefined && !this.matterServer.isServerRunning()
+  }
+
+  /**
+   * Set by teardown() of the manager, which is where Homebridge stops the bridge's server.
+   */
+  protected tornDown = false
+
+  /**
+   * Set by the manager once its own set-up is complete: the server is built, and
+   * the listeners for registrations are attached. A plugin can register from then on. On a child
+   * bridge the server goes on the network later, once it has the accessories (deferOnline).
+   */
+  protected bridgeReady = false
+
+  /**
+   * The state of the bridge's Matter server for `api.getMatterServerState()`,
+   * which answers 'off' itself for a bridge that has no such server.
+   */
+  getBridgeServerState(): Exclude<MatterServerState, 'off'> {
+    if (this.bridgeStartFailure !== undefined) {
+      return 'failed'
+    }
+    if (this.tornDown || this.hasBridgeServerStopped()) {
+      return 'stopped'
+    }
+    return this.bridgeReady
+      ? 'ready'
+      : 'starting'
   }
 
   /**

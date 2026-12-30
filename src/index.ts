@@ -18,6 +18,7 @@ export type {
   DynamicPlatformPlugin,
   IndependentPlatformPlugin,
   MatterAPI,
+  MatterServerState,
   PlatformIdentifier,
   PlatformName,
   PlatformPluginConstructor,

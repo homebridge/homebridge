@@ -11,6 +11,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): save a vacuum to the cache after a room choice, and an energy device after a command
 - fix(matter): save the state of an accessory's parts after a restart
 - fix(matter): restore external outlets, sensors, switches and media players after a restart
+- feat(api): add getMatterServerState, so a plugin can see if the Matter server is ready or failed
 
 ### Homebridge Dependencies
 

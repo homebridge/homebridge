@@ -314,6 +314,7 @@ export class MatterBridgeManager extends BaseMatterManager {
 
       // Listen for state changes and forward to UI via IPC
       this.matterServer.on('stateChange', this._onMatterServerStateChange)
+      this.bridgeReady = true
     } catch (error: unknown) {
       log.error('Failed to initialize Matter server for main bridge:', error)
 
@@ -712,6 +713,8 @@ export class MatterBridgeManager extends BaseMatterManager {
    * Teardown Matter servers
    */
   async teardown(): Promise<void> {
+    this.tornDown = true
+
     // Remove API event listeners to prevent retention of this manager after teardown.
     // EventEmitter.removeListener is a no-op when the listener was never attached,
     // so it's safe to call all removals regardless of which mode initialised this manager.

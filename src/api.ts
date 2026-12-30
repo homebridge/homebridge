@@ -252,6 +252,25 @@ export const enum InternalAPIEvent {
 export type MatterWorkTracker = (work: Promise<void>) => void
 
 /**
+ * The state of the Matter server of a bridge, as {@link API.getMatterServerState} gives it.
+ *
+ * - `'off'`: this bridge has no Matter server of its own. Matter is not enabled for it (or
+ *   matter.js could not be loaded), or only separate accessories are published from it (see
+ *   {@link API.isMatterExternalsOnly}).
+ * - `'starting'`: Homebridge has not finished its own part of the start. Only code in the plugin's
+ *   initialiser function, or work which that function began, can see this.
+ * - `'ready'`: Homebridge has done all that it can do before the accessories, so a plugin can
+ *   register them now. It does not say that the server is on the network: a child bridge goes on
+ *   the network a few seconds after its plugin has registered its accessories. `'ready'` can still
+ *   become `'failed'` or `'stopped'` later.
+ * - `'failed'`: the server did not start, for example because its port is in use. It is not
+ *   tried again before the next start of the bridge.
+ * - `'stopped'`: the server has stopped, after an internal error or because Homebridge is
+ *   shutting down. It is not started again before the next start of the bridge.
+ */
+export type MatterServerState = 'off' | 'starting' | 'ready' | 'failed' | 'stopped'
+
+/**
  * Matter API Interface.
  *
  * Provides access to Matter protocol functionality for creating
@@ -721,6 +740,9 @@ export interface API {
    * }
    * ```
    *
+   * To find out before the set-up work that the Matter server did not start, see
+   * {@link getMatterServerState}. The `try`/`catch` is still needed with it.
+   *
    * @example
    * ```typescript
    * // Register a Matter accessory
@@ -809,6 +831,7 @@ export interface API {
    * Check if Matter is enabled for this bridge
    * For main bridge: returns true if Matter is enabled in `bridge.matter` config
    * For child bridge: returns true if Matter is enabled in the _bridge.matter config
+   * It does not say that the Matter server runs: see {@link getMatterServerState}.
    * @returns true if Matter is enabled
    * @since 2.0.0
    */
@@ -822,6 +845,58 @@ export interface API {
    * @since 2.5.0
    */
   isMatterExternalsOnly: () => boolean
+
+  /**
+   * Get the state of this bridge's Matter server at this moment, so a plugin can leave out its
+   * Matter set-up when the server did not start. See {@link MatterServerState} for each state.
+   *
+   * One check in the platform's constructor is enough. The answer is known there, on the main
+   * bridge and on a child bridge, so a plugin never has to wait or to ask again and again:
+   *
+   * | Asked in | Answer |
+   * |---|---|
+   * | the plugin's initialiser function | `'starting'` or `'off'` |
+   * | the platform's constructor, and everything after it | `'ready'`, `'failed'`, `'stopped'` or `'off'` |
+   *
+   * `'ready'` can still become `'failed'` or `'stopped'` later. Two examples: a port that is in use is
+   * only found when a child bridge goes on the network, or matter.js stops the server after an
+   * internal error. Ask again before later work, such as adding a new device.
+   *
+   * Keep the `try`/`catch` around the Matter calls too, as the server can stop between this call and
+   * the next one.
+   *
+   * The state is about the server for the accessories on the bridge. An accessory that is
+   * published on its own (a `RoboticVacuumCleaner`) has its own server, which can work when the
+   * one of the bridge is `'off'` or `'failed'`. Do not skip such an accessory because of this state.
+   *
+   * The method does not exist on an older Homebridge, so call it as `api.getMatterServerState?.()`.
+   * It then gives `undefined`: carry on as before.
+   *
+   * @example
+   * ```typescript
+   * constructor(private log: Logging, config: PlatformConfig, private api: API) {
+   *   const state = api.getMatterServerState?.()
+   *   if (!api.matter || state === 'off' || state === 'failed' || state === 'stopped') {
+   *     log.warn('Matter is not running on this bridge, so the Matter accessories are not set up.')
+   *     return
+   *   }
+   *   api.on('didFinishLaunching', () => this.addAccessories())
+   * }
+   *
+   * async addAccessories() {
+   *   try {
+   *     const accessories = await this.findDevices() // the set-up work of your plugin
+   *     await this.api.matter!.registerPlatformAccessories('homebridge-example', 'Example', accessories)
+   *   } catch (error) {
+   *     this.log.error('Could not register the Matter accessories:', error)
+   *   }
+   * }
+   * ```
+   *
+   * @returns the state of the bridge's Matter server
+   * @since 2.6.1
+   */
+  getMatterServerState: () => MatterServerState
 
   /**
    * Listen for an event of Homebridge: `didFinishLaunching` or `shutdown` (see {@link APIEvent}).
@@ -1203,5 +1278,16 @@ export class HomebridgeAPI extends EventEmitter implements API {
    */
   isMatterExternalsOnly(): boolean {
     return this.matterEnabled && this.matterExternalsOnly
+  }
+
+  /**
+   * @see API.getMatterServerState
+   */
+  getMatterServerState(): MatterServerState {
+    if (!this.matterEnabled || this.matterExternalsOnly) {
+      return 'off'
+    }
+    // No manager yet: the plugins are being initialised, and the server is started after that
+    return this._matterManager?.getBridgeServerState() ?? 'starting'
   }
 }

@@ -361,6 +361,7 @@ export class ChildBridgeMatterManager extends BaseMatterManager {
 
     // Set up event listeners for Matter API calls
     this.setupEventListeners()
+    this.bridgeReady = true
 
     // Deferred-online: bring the node online once the initial plugin
     // registration burst has settled.
@@ -734,6 +735,8 @@ export class ChildBridgeMatterManager extends BaseMatterManager {
    * Teardown Matter servers
    */
   async teardown(): Promise<void> {
+    this.tornDown = true
+
     // Stop waiting to bring the node online. The poll used to go on after a
     // teardown and call runServer() on a server that was stopping or stopped:
     // a quick restart logged "Deferred Matter server start failed".

@@ -12,6 +12,7 @@ import type {
   PumpConfigurationAndControlState as MainPumpState,
   MatterResponseHandler as MainResponseHandler,
   RvcOperationalStateState as MainRvcOperationalStateState,
+  MatterServerState as MainServerState,
   SmokeCoAlarmState as MainSmokeCoAlarmState,
   ValveConfigurationAndControlState as MainValveState,
 } from './index.js'
@@ -25,6 +26,7 @@ import type {
   MatterModeChangeHandler,
   MatterPlaybackHandler,
   MatterResponseHandler,
+  MatterServerState,
   MeasurementAccuracyRangeStruct,
   MeasurementAccuracyStruct,
   MediaPlaybackHandlers,
@@ -114,6 +116,19 @@ describe('the homebridge/matter entry', () => {
 
     expect(states).toHaveLength(0)
     expect([respond, changeMode, play].every(handler => typeof handler === 'function')).toBe(true)
+  })
+
+  it('offers the type of api.getMatterServerState(), from both entries', () => {
+    // Checked by the compiler: this does not build when one of them is not exported.
+    const states: Array<MatterServerState & MainServerState> = [
+      'off',
+      'starting',
+      'ready',
+      'failed',
+      'stopped',
+    ]
+
+    expect(states).toHaveLength(5)
   })
 
   it('names the descriptor and power topology clusters', () => {
