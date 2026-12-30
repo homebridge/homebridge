@@ -11,10 +11,16 @@
 <li><a href="" aria-current="page">APIEvent</a></li></ul>
 <h1>Enumeration APIEvent<code class="tsd-tag">Const</code></h1></div>
 <section class="tsd-panel tsd-comment">
-<div class="tsd-comment tsd-typography"><p>Export API const enums</p>
+<div class="tsd-comment tsd-typography"><p>The events a plugin can listen for on the <a href="../interfaces/API.html" class="tsd-kind-interface">API</a> object.</p>
+<p>This is a <code>const enum</code>. A plugin built with plain <code>tsc</code> gets the value written into its code at
+compile time. A plugin built with <code>isolatedModules</code> or <code>verbatimModuleSyntax</code> (esbuild, tsx, swc,
+Vite) can not use it: TypeScript reports TS2748 (&quot;Cannot access ambient const enums&quot;). Write the text
+value instead, which is typed the same: <code>api.on('didFinishLaunching', ...)</code>, <code>api.on('shutdown', ...)</code>.
+It stays a <code>const enum</code> for now: as a normal enum, every plugin built with plain <code>tsc</code> would start
+to import the <code>homebridge</code> package at run time.</p>
 </div></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L159">src/api.ts:159</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L209">src/api.ts:209</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -33,18 +39,20 @@
 <div class="tsd-signature"><span class="tsd-kind-enum-member">DID_FINISH_LAUNCHING</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;didFinishLaunching&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Event is fired once homebridge has finished with booting up and initializing all components and plugins.
 When this event is fired it is possible that the Bridge accessory isn't published yet, if homebridge still needs
-to wait for some {@see StaticPlatformPlugin | StaticPlatformPlugins} to finish accessory creation.</p>
+to wait for some <a href="../interfaces/StaticPlatformPlugin.html" class="tsd-kind-interface">StaticPlatformPlugins</a> to finish accessory creation.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L165">src/api.ts:165</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L215">src/api.ts:215</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="shutdown"><span>SHUTDOWN</span><a href="#shutdown" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-enum-member">SHUTDOWN</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;shutdown&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>This event is fired when homebridge gets shutdown. This could be a regular shutdown or an unexpected crash.
 At this stage all Accessories are already unpublished and all PlatformAccessories are already saved to disk!</p>
+<p>That is true for HomeKit only. The Matter servers are stopped, and the Matter accessory cache is
+saved, after this event: Matter accessories are still published while the listeners run.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L171">src/api.ts:171</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L224">src/api.ts:224</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

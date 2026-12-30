@@ -15,15 +15,15 @@
 All configured accessories are stored to disk and recreated on startup.
 Accessories can be added or removed by using <a href="API.html#registerplatformaccessories" class="tsd-kind-property">API.registerPlatformAccessories</a> or <a href="API.html#unregisterplatformaccessories" class="tsd-kind-property">API.unregisterPlatformAccessories</a>.</p>
 </div></section>
-<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DynamicPlatformPlugin</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#configureaccessory">configureAccessory</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">accessory</span><span class="tsd-signature-symbol">:</span> <a href="PlatformAccessory.html" class="tsd-signature-type tsd-kind-interface">PlatformAccessory</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#configurematteraccessory">configureMatterAccessory</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">accessory</span><span class="tsd-signature-symbol">:</span> <a href="MatterAccessory.html" class="tsd-signature-type tsd-kind-interface">MatterAccessory</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="103">
+<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DynamicPlatformPlugin</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#configureaccessory">configureAccessory</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">accessory</span><span class="tsd-signature-symbol">:</span> <a href="PlatformAccessory.html" class="tsd-signature-type tsd-kind-interface">PlatformAccessory</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#configurematteraccessory">configureMatterAccessory</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">accessory</span><span class="tsd-signature-symbol">:</span> <a href="MatterAccessory.html" class="tsd-signature-type tsd-kind-interface">MatterAccessory</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#restoreexternalmatteraccessories">restoreExternalMatterAccessories</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
+<section class="tsd-panel tsd-hierarchy" data-refl="145">
 <h4>Hierarchy</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-signature-type">PlatformPlugin</span>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">DynamicPlatformPlugin</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L110">src/api.ts:110</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L120">src/api.ts:120</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -33,6 +33,7 @@ Accessories can be added or removed by using <a href="API.html#registerplatforma
 <h3 class="tsd-index-heading tsd-anchor-link" id="properties">Properties<a href="#properties" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-index-list"><a href="#configureaccessory" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Accessory</span></a>
 <a href="#configurematteraccessory" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Matter<wbr/>Accessory?</span></a>
+<a href="#restoreexternalmatteraccessories" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>restore<wbr/>External<wbr/>Matter<wbr/>Accessories?</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="properties-1">Properties<a href="#properties-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
@@ -59,14 +60,27 @@ all services and their characteristics.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4></li></ul></li></ul></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L118">src/api.ts:118</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L128">src/api.ts:128</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="configurematteraccessory"><code class="tsd-tag">Optional</code><span>configure<wbr/>Matter<wbr/>Accessory</span><a href="#configurematteraccessory" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">configureMatterAccessory</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">accessory</span><span class="tsd-signature-symbol">:</span> <a href="MatterAccessory.html" class="tsd-signature-type tsd-kind-interface">MatterAccessory</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span></div>
 <div class="tsd-comment tsd-typography"><p>This method is called for every Matter accessory, which is recreated from cache on startup.
 It should be used to track cached accessories so the plugin can determine which accessories
 to re-register and which to remove (if they no longer exist in the external system).</p>
-<p>This is the Matter equivalent of configureAccessory for HAP accessories.</p>
+<p>This is the Matter equivalent of configureAccessory for HAP accessories, with these differences:</p>
+<ul>
+<li>The object is a copy of the cached data, not the live accessory. Its <code>deviceType</code> is only
+the cached name (<code>{ name, clusterFeatures }</code>), not a real device type, and its <code>parts</code> have
+no handlers. Read <code>UUID</code>, <code>displayName</code>, <code>context</code> and the device information from it, and
+build a new accessory to register. Do not pass this object to <code>registerPlatformAccessories()</code>.
+It is fine to pass it to <code>updatePlatformAccessories()</code> and <code>unregisterPlatformAccessories()</code>.</li>
+<li>Every accessory must be registered again at every start (see <code>registerPlatformAccessories()</code>).</li>
+<li>External accessories are not delivered unless the platform explicitly enables
+<code>restoreExternalMatterAccessories</code>. See that option for the external restore contract.</li>
+<li><code>context</code>: the <code>context</code> of the registered object is used. The cached context is kept
+only when the registered object has none (no <code>context</code>, or an empty one). To be sure a
+value is kept, copy the cached <code>context</code> into the accessory you register.</li>
+</ul>
 </div>
 <div class="tsd-type-declaration">
 <h4>Type Declaration</h4>
@@ -83,7 +97,26 @@ to re-register and which to remove (if they no longer exist in the external syst
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4></li></ul></li></ul></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/api.ts#L129">src/api.ts:129</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L150">src/api.ts:150</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="restoreexternalmatteraccessories"><code class="tsd-tag">Optional</code><span>restore<wbr/>External<wbr/>Matter<wbr/>Accessories</span><a href="#restoreexternalmatteraccessories" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">restoreExternalMatterAccessories</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
+<div class="tsd-comment tsd-typography"><p>Opt in to restoring external Matter accessories owned by this bridge.
+Defaults to false so existing plugins keep their current cache behaviour.</p>
+<p>When true, <code>configureMatterAccessory</code> also receives external accessories
+before <code>didFinishLaunching</code>. Their device types are reconstructed, but
+handlers cannot be persisted: the plugin must provide its live handlers,
+either on the cached object or by registering a freshly built accessory.
+Unregister any restored external accessory the plugin no longer manages.
+Otherwise it stays online without live handlers, regardless of
+<code>keepOrphanedCachedAccessories</code>, which does not cover external accessories.
+Do not unregister accessories the plugin still manages as bridged leftovers:
+external unregistration removes the node's storage, including its pairing information.</p>
+<p>Legacy storage without bridge ownership is not restored automatically;
+an explicit plugin registration records its owner for the next startup.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/api.ts#L169">src/api.ts:169</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -98,7 +131,7 @@ to re-register and which to remove (if they no longer exist in the external syst
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details">
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Properties</summary>
-<div><a href="#configureaccessory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Accessory</span></a><a href="#configurematteraccessory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Matter<wbr/>Accessory</span></a></div></details></div></details></div>
+<div><a href="#configureaccessory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Accessory</span></a><a href="#configurematteraccessory"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>configure<wbr/>Matter<wbr/>Accessory</span></a><a href="#restoreexternalmatteraccessories"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>restore<wbr/>External<wbr/>Matter<wbr/>Accessories</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../modules.html">homebridge</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

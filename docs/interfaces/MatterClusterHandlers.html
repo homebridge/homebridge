@@ -17,14 +17,17 @@ Each command can have custom argument types.</p>
 <p>Note: Uses <code>any</code> instead of <code>unknown</code> to allow handlers to specify
 their own argument types without TypeScript variance errors.
 Handlers can still be strongly typed in their implementations.</p>
+<p>A handler may return a value: some commands let the plugin answer with its
+own response (see <code>MatterResponseHandler</code>). For every other command the
+returned value is ignored.</p>
 </div></section>
 <section class="tsd-panel">
 <h4 class="tsd-before-signature">Indexable</h4>
 <ul class="tsd-signatures">
 <li class="tsd-index-signature">
-<div class="tsd-signature"><span class="tsd-signature-symbol">[</span><span class="tsd-kind-parameter">commandName</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">]:</span> <a href="../types/MatterCommandHandler.html" class="tsd-signature-type tsd-kind-type-alias">MatterCommandHandler</a><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">&gt;</span></div></li></ul></section><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-signature-symbol">[</span><span class="tsd-kind-parameter">commandName</span>: <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">]:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">args</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">:</span> <a href="MatterHandlerContext.html" class="tsd-signature-type tsd-kind-interface">MatterHandlerContext</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">unknown</span></div></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/cce10f8f9c734e7fccc004d864d9037aec805b92/src/matter/types.ts#L153">src/matter/types.ts:153</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/homebridge/homebridge/blob/fc3080e853257d5f1749e14f8a55b02e8788b93e/src/matter/types.ts#L167">src/matter/types.ts:167</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
