@@ -2,7 +2,7 @@ import type { ServerNode } from '@matter/main'
 
 import type { DynamicPlatformPlugin } from '../api.js'
 import type { PluginManager } from '../pluginManager.js'
-import type { InternalMatterAccessory } from './types.js'
+import type { InternalMatterAccessory, MatterAccessory } from './types.js'
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
@@ -158,12 +158,12 @@ describe('external restoration on real Matter nodes', () => {
       await live.accessoryCache.save(live.accessories)
     }
 
-    async function seed(composed = false, parts?: InternalMatterAccessory['parts']): Promise<void> {
+    async function seed(composed = false, overrides: Partial<InternalMatterAccessory> = {}): Promise<void> {
       const server = createServer()
       await server.start()
       await server.registerAccessory('synthetic-plugin', 'SyntheticPlatform', {
         ...accessory(composed),
-        parts,
+        ...overrides,
       })
       await TestFabric({
         fabrics: node(server).env.get(MatterFabricManager),
@@ -194,6 +194,106 @@ describe('external restoration on real Matter nodes', () => {
     }
   }
 
+  // The cache holds matter.js's name of a device type, and for these it is not
+  // the name in api.matter.deviceTypes (OnOffOutlet is saved as OnOffPlugInUnit).
+  // Each comes with a state that is not the default, to see it come back.
+  const renamedTypes: [keyof typeof deviceTypes, string, NonNullable<MatterAccessory['clusters']>][] = [
+    [
+      'OnOffSwitch',
+      'OnOffLightSwitch',
+      {
+        onOff: { onOff: true },
+      },
+    ],
+    [
+      'OnOffOutlet',
+      'OnOffPlugInUnit',
+      {
+        onOff: { onOff: true },
+      },
+    ],
+    [
+      'DimmableOutlet',
+      'DimmablePlugInUnit',
+      {
+        onOff: { onOff: true },
+        levelControl: { currentLevel: 42 },
+      },
+    ],
+    [
+      'MotionSensor',
+      'OccupancySensor',
+      {
+        occupancySensing: {
+          occupancy: { occupied: true },
+        },
+      },
+    ],
+    [
+      'LeakSensor',
+      'WaterLeakDetector',
+      {
+        booleanState: { stateValue: true },
+      },
+    ],
+    [
+      'SmokeSensor',
+      'SmokeCoAlarm',
+      {
+        smokeCoAlarm: { smokeState: 2 },
+      },
+    ],
+    [
+      'MediaPlayer',
+      'BasicVideoPlayer',
+      {
+        onOff: { onOff: true },
+        mediaPlayback: { currentState: 1 },
+      },
+    ],
+  ]
+
+  it.each(renamedTypes)('restores an external %s, saved as %s, and one that is a part', async (key, savedName, clusters) => {
+    const f = fixture(true)
+    const device = (): Partial<InternalMatterAccessory> => ({
+      deviceType: deviceTypes[key],
+      clusters: structuredClone(clusters),
+      handlers: undefined,
+      parts: [
+        {
+          id: 'part',
+          deviceType: deviceTypes[key],
+          clusters: structuredClone(clusters),
+        },
+      ],
+    })
+    await f.seed(false, device())
+    const [entry] = JSON.parse(readFileSync(join(f.folder, 'accessories.json'), 'utf-8'))
+    expect([entry.deviceType.name, entry.parts[0].deviceType.name]).toEqual([savedName, savedName])
+
+    const manager = f.manager()
+    await manager.restoreCachedAccessories(false)
+
+    // back before the plugin does anything, with its state and its pairing
+    const server = manager.getExternalServer(f.uuid)
+    expect(server).toBeDefined()
+    expect(server!.getLiveState(f.uuid)).toMatchObject(clusters)
+    expect(server!.getLiveState(f.uuid, 'part')).toMatchObject(clusters)
+    expect(server!.getFabricInfo()).toHaveLength(1)
+    expect(f.configureMatterAccessory).toHaveBeenCalledOnce()
+
+    // and the plugin's own registration attaches to the same device
+    const endpoint = () => [
+      ...f.node(server!).parts,
+    ].find(part => part.id === f.uuid)
+    const restored = endpoint()
+    await expect(manager.attach({
+      ...f.accessory(),
+      ...device(),
+    })).resolves.toBe(true)
+    expect(endpoint() === restored).toBe(true)
+  }, 30000)
+
   it('saves what a command did to a part, at every restart', async () => {
     const f = fixture(true)
     const parts = (): InternalMatterAccessory['parts'] => ['left', 'right'].map(id => ({
@@ -209,7 +309,9 @@ describe('external restoration on real Matter nodes', () => {
         },
       },
     }))
-    await f.seed(false, parts())
+    await f.seed(false, {
+      parts: parts(),
+    })
 
     for (const [command, before, after] of [
       ['on', false, true],

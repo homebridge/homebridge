@@ -17,7 +17,8 @@ import { generate } from '../util/mac.js'
 import { mapAttributesToCommand } from './ClusterCommandMapper.js'
 import { applyDeclaredClusterFeatures } from './clusterFeatures.js'
 import { MatterServer } from './server.js'
-import { deviceTypes, MatterAccessoryNotOnBridgeError } from './types.js'
+import { deviceTypeByName } from './serverHelpers.js'
+import { MatterAccessoryNotOnBridgeError } from './types.js'
 
 const log = Logger.withPrefix('Matter/BaseManager')
 const COLON_RE = /:/g
@@ -412,7 +413,7 @@ export abstract class BaseMatterManager {
         if (platform?.restoreExternalMatterAccessories !== true || !platform.configureMatterAccessory) {
           continue
         }
-        const type = deviceTypes[cached.deviceType?.name as keyof typeof deviceTypes]
+        const type = deviceTypeByName(cached.deviceType?.name)
         if (!type) {
           continue
         }
@@ -431,7 +432,7 @@ export abstract class BaseMatterManager {
         accessory._associatedPlugin = cached.plugin
         accessory._associatedPlatform = cached.platform
         accessory.parts = cached.parts?.map((part) => {
-          const partType = deviceTypes[part.deviceType?.name as keyof typeof deviceTypes]
+          const partType = deviceTypeByName(part.deviceType?.name)
           if (!partType) {
             throw new Error('Unknown cached external part type')
           }

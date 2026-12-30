@@ -240,6 +240,27 @@ describe('external Matter cache restoration', () => {
     expect(fs.existsSync(f.file)).toBe(true)
   })
 
+  it.each(Object.entries(deviceTypes))('finds the device type %s by the name the cache holds, also for a part', async (_key, deviceType) => {
+    const f = fixture()
+    const data = JSON.parse(fs.readFileSync(f.file, 'utf8'))
+    data[0].deviceType = { name: deviceType.name }
+    data[0].parts = [
+      {
+        id: 'part',
+        deviceType: { name: deviceType.name },
+        clusters: {},
+      },
+    ]
+    fs.writeFileSync(f.file, JSON.stringify(data))
+
+    await f.manager.restoreCachedAccessories(false)
+
+    expect(f.manager.published).toHaveBeenCalledTimes(1)
+    const accessory = f.manager.published.mock.calls[0][0] as InternalMatterAccessory
+    expect(accessory.deviceType === deviceType).toBe(true)
+    expect(accessory.parts?.[0].deviceType === deviceType).toBe(true)
+  })
+
   it('restores composed parts and declared features before publishing', async () => {
     const f = fixture()
     const data = JSON.parse(fs.readFileSync(f.file, 'utf8'))

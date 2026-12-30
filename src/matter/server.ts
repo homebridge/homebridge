@@ -32,8 +32,8 @@ import {
   StateManager,
   validateAndSanitizeConfig,
 } from './server/index.js'
+import { deviceTypeByName } from './serverHelpers.js'
 import {
-  deviceTypes,
   InternalMatterAccessory,
   MatterAccessory,
   MatterServerEvents,
@@ -474,18 +474,6 @@ export class MatterServer extends EventEmitter {
           return
         }
 
-        // Device types are cached by name, with the cluster features the plugin
-        // chose (clusterFeatures); resolve the name back through the public
-        // registry, and put the features back on top below.
-        const typeByName = new Map<string, EndpointType>()
-        for (const [key, value] of Object.entries(deviceTypes)) {
-          typeByName.set(key, value as EndpointType)
-          const name = (value as { name?: string }).name
-          if (name) {
-            typeByName.set(name, value as EndpointType)
-          }
-        }
-
         // Handlers are functions and cannot be cached, but custom behaviors
         // (e.g. the OnOff server on switch device types) are only attached for
         // clusters that have handlers. Synthesize an empty stub per cached
@@ -513,7 +501,7 @@ export class MatterServer extends EventEmitter {
             break
           }
           try {
-            const baseType = typeByName.get(serialized.deviceType?.name ?? '')
+            const baseType = deviceTypeByName(serialized.deviceType?.name)
             // The cache names the type; the plugin's own feature choices are
             // put back on top, or the cached state may not fit the endpoint
             const deviceType = baseType && applyDeclaredClusterFeatures(baseType, serialized.deviceType?.clusterFeatures)
@@ -524,7 +512,7 @@ export class MatterServer extends EventEmitter {
             }
             const parts = (serialized.parts ?? [])
               .map((part) => {
-                const partType = typeByName.get(part.deviceType?.name ?? '')
+                const partType = deviceTypeByName(part.deviceType?.name)
                 return {
                   id: part.id,
                   displayName: part.displayName,

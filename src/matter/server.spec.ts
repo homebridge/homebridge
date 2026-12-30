@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MatterServer } from './server.js'
+import { deviceTypes } from './types.js'
 
 /**
  * A plugin holds a plain accessory object - the one it built, or the one
@@ -132,6 +133,42 @@ describe('matterServer restore-from-cache attribution', () => {
     await (server as any).getLifecycleDeps().restoreAccessoriesFromCache()
 
     expect(registered[0].context).toEqual({ mine: 1 })
+  })
+
+  it.each(Object.entries(deviceTypes))('finds the device type %s by the name the cache holds, also for a part', async (_key, deviceType) => {
+    const server = new MatterServer({ uniqueId: 'AA:BB:CC:DD:EE:FF' })
+    const registered: InternalMatterAccessory[] = []
+    ;(server as any).accessoryManager = {
+      registerAccessory: async (_plugin: string, _platform: string, accessory: InternalMatterAccessory) => {
+        registered.push(accessory)
+      },
+    }
+    ;(server as any).accessoryCache = {
+      load: async () => new Map([
+        [
+          'cached',
+          {
+            uuid: 'cached',
+            displayName: 'Cached',
+            deviceType: { name: deviceType.name },
+            context: {},
+            clusters: {},
+            parts: [
+              {
+                id: 'part',
+                deviceType: { name: deviceType.name },
+                clusters: {},
+              },
+            ],
+          },
+        ],
+      ]),
+    }
+
+    await (server as any).getLifecycleDeps().restoreAccessoriesFromCache()
+
+    expect(registered[0]?.deviceType === deviceType).toBe(true)
+    expect(registered[0]?.parts?.[0].deviceType === deviceType).toBe(true)
   })
 })
 

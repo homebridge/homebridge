@@ -10,6 +10,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: read a child bridge port written as text as a number, and ignore one that is not 1 to 65535 (#4091) (@iskhakovzak)
 - fix(matter): save a vacuum to the cache after a room choice, and an energy device after a command
 - fix(matter): save the state of an accessory's parts after a restart
+- fix(matter): restore external outlets, sensors, switches and media players after a restart
 
 ### Homebridge Dependencies
 

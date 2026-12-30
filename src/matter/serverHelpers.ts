@@ -15,7 +15,7 @@ import {
   HomebridgeWindowCoveringServer,
 } from './behaviors/index.js'
 import { extractDeclaredFeatures } from './clusterFeatures.js'
-import { clusters, devices, MatterDeviceError } from './types.js'
+import { clusters, devices, deviceTypes, MatterDeviceError } from './types.js'
 
 /**
  * Type representing a behavior class (constructor)
@@ -25,6 +25,15 @@ type BehaviorType = Behavior.Type
 const log = Logger.withPrefix('Matter/Server')
 
 export { applyDeclaredClusterFeatures, declaredClusterFeatures, extractDeclaredFeatures } from './clusterFeatures.js'
+
+/**
+ * The device type the accessory cache saved under a name. The cache holds
+ * matter.js's name, which is not always the one in our own list: an
+ * OnOffOutlet is saved as OnOffPlugInUnit. Both are found.
+ */
+export function deviceTypeByName(name: string | undefined): EndpointType | undefined {
+  return Object.entries(deviceTypes).find(([key, deviceType]) => key === name || deviceType.name === name)?.[1]
+}
 
 /**
  * Validates required fields on a Matter accessory
