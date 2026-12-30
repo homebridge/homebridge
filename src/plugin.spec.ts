@@ -56,8 +56,7 @@ describe('plugin', () => {
       const message = await probeError(async () =>
         // Default-export a plain object (no callable). Add a couple of named
         // exports too so we exercise both paths in the diagnostic.
-        'export default { foo: 1, bar: 2 }\nexport const init = () => {}\nexport const setup = () => {}\n',
-      )
+        'export default { foo: 1, bar: 2 }\nexport const init = () => {}\nexport const setup = () => {}\n')
 
       // The error must mention what was actually exported, not just the
       // generic "does not export an initializer function" line.
@@ -69,8 +68,7 @@ describe('plugin', () => {
 
     it('mentions the type for a primitive default', async () => {
       const message = await probeError(async () =>
-        'export default 42\n',
-      )
+        'export default 42\n')
 
       expect(message).toMatch(/does not export an initializer function/i)
       expect(message).toMatch(/type 'number'/i)

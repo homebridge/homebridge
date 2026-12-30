@@ -16,18 +16,18 @@ import type { FabricInfo } from './server/FabricManager.js'
  * process only because that id is the same string as
  * `ChildProcessMessageEventType.MATTER_EVENT` (`'matterEvent'`).
  */
-export type MatterEventType
-  = | 'monitoringStarted'
-    | 'monitoringStopped'
-    | 'accessoriesData'
-    | 'accessoryInfoData'
-    | 'accessoryControlResponse'
-    | 'accessoryUpdate'
-    | 'accessoryAdded'
-    | 'accessoryRemoved'
-    | 'externalBridgeRegistration' // Register an external Matter bridge (child → main)
-    | 'externalBridgeUnregistration' // The external Matter bridge is gone (child → main)
-    | 'accessoryControlClaimed' // The child has the accessory and is running the command (child → main, not passed on to the UI)
+export type MatterEventType =
+  | 'monitoringStarted'
+  | 'monitoringStopped'
+  | 'accessoriesData'
+  | 'accessoryInfoData'
+  | 'accessoryControlResponse'
+  | 'accessoryUpdate'
+  | 'accessoryAdded'
+  | 'accessoryRemoved'
+  | 'externalBridgeRegistration' // Register an external Matter bridge (child → main)
+  | 'externalBridgeUnregistration' // The external Matter bridge is gone (child → main)
+  | 'accessoryControlClaimed' // The child has the accessory and is running the command (child → main, not passed on to the UI)
 
 /**
  * Matter event payload structure

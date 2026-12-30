@@ -157,8 +157,8 @@ export interface ChildProcessMessageEvent<T> {
  * Every message the main process and a child bridge process send each other,
  * with the data that goes with its id.
  */
-export type ChildProcessMessage
-  = | {
+export type ChildProcessMessage =
+  | {
     id: ChildProcessMessageEventType.READY
       | ChildProcessMessageEventType.START
       | ChildProcessMessageEventType.ONLINE

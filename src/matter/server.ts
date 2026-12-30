@@ -14,9 +14,7 @@ import type { MatterServerConfig } from './sharedTypes.js'
 
 import { EventEmitter } from 'node:events'
 
-import { Endpoint,
-  Logger as MatterLogger,
-  LogLevel as MatterLogLevel } from '@matter/main'
+import { Endpoint, Logger as MatterLogger, LogLevel as MatterLogLevel } from '@matter/main'
 
 import { Logger } from '../logger.js'
 import { MatterAccessoryCache } from './accessoryCache.js'

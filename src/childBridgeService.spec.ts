@@ -1724,7 +1724,7 @@ describe('childBridgeService', () => {
       service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
       service.start()
       const child = childProcesses.list[0]
-      const sendSpy = vi.spyOn((service as any), 'sendMessage')
+      const sendSpy = vi.spyOn(service as any, 'sendMessage')
 
       // Two callers race. Each used to register its own resolver in the
       // single `matterAccessoriesResolve` slot — the second clobbered the
@@ -1797,7 +1797,7 @@ describe('childBridgeService', () => {
       service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
       service.start()
       const child = childProcesses.list[0]
-      const sendSpy = vi.spyOn((service as any), 'sendMessage')
+      const sendSpy = vi.spyOn(service as any, 'sendMessage')
 
       // First call → IPC #1.
       const first = service.requestMatterAccessories(500)

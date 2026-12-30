@@ -19,11 +19,7 @@ import { homedir, release } from 'node:os'
 import { isAbsolute, join, normalize, relative, resolve } from 'node:path'
 import process from 'node:process'
 
-import { Endpoint,
-  Environment,
-  Filesystem,
-  ServerNode as MatterServerNode,
-  VendorId } from '@matter/main'
+import { Endpoint, Environment, Filesystem, ServerNode as MatterServerNode, VendorId } from '@matter/main'
 import { AggregatorEndpoint as AggregatorEndpointType } from '@matter/main/endpoints'
 import { NodeJsFilesystem } from '@matter/nodejs'
 

@@ -170,8 +170,7 @@ describe('bridgeService', () => {
       // Second call should have warned about duplicate UUID
       expect(warnSpy).toHaveBeenCalled()
       const warnedAboutDuplicate = warnSpy.mock.calls.some(call =>
-        typeof call[0] === 'string' && call[0].includes('same UUID'),
-      )
+        typeof call[0] === 'string' && call[0].includes('same UUID'))
       expect(warnedAboutDuplicate).toBe(true)
     })
 
@@ -198,8 +197,7 @@ describe('bridgeService', () => {
       ])
 
       const warned = warnSpy.mock.calls.some(call =>
-        typeof call[0] === 'string' && call[0].includes('no loaded plugin'),
-      )
+        typeof call[0] === 'string' && call[0].includes('no loaded plugin'))
       expect(warned).toBe(true)
     })
 
@@ -224,8 +222,7 @@ describe('bridgeService', () => {
       expect(service.bridge.bridgedAccessories).toEqual([staticAccessory._associatedHAPAccessory])
       expect((service as any).cachedPlatformAccessories).toEqual([])
       const warned = warnSpy.mock.calls.some(call =>
-        typeof call[0] === 'string' && call[0].includes('existing bridged accessory'),
-      )
+        typeof call[0] === 'string' && call[0].includes('existing bridged accessory'))
       expect(warned).toBe(true)
     })
   })
@@ -1101,8 +1098,7 @@ describe('bridgeService', () => {
       const loggedTheFailure = errorSpy.mock.calls.some(call =>
         typeof call[0] === 'string'
         && call[0].includes('Failed to publish bridge')
-        && call.some(arg => typeof arg === 'string' && arg.includes('mDNS port already in use')),
-      )
+        && call.some(arg => typeof arg === 'string' && arg.includes('mDNS port already in use')))
       expect(loggedTheFailure).toBe(true)
     })
   })

@@ -613,10 +613,9 @@ describe('accessoryManager', () => {
         }))
         registry.registerPartEndpoint(partId, restored.UUID, part.id)
 
-        await manager.registerAccessory('homebridge-test', 'TestPlatform',
-          createMockAccessory({
-            parts: [part],
-          }), deps)
+        await manager.registerAccessory('homebridge-test', 'TestPlatform', createMockAccessory({
+          parts: [part],
+        }), deps)
 
         expect(registry.getHandler(restored.UUID, 'onOff', 'on')).toBeUndefined()
         expect(registry.getHandler(partId, 'onOff', 'on')).toBeUndefined()

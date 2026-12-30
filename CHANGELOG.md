@@ -54,15 +54,16 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: do not mark a child bridge as down when a message to it could not be sent
 - test: fail the coverage run below a minimum level, give the server tests a folder of their own, and do not rely on a wait that was too short or on a port no other test takes
 - feat: export the types of the HAP-NodeJS lock, doorbell and error status helpers
+- chore(deps): dependency updates
 
 ### Homebridge Dependencies
 
-- `@homebridge/hap-nodejs` @ `v2.4.0`
+- `@homebridge/hap-nodejs` @ `v2.5.0-beta`
 
 ### Matter Dependencies
 
-- `@matter/main` @ `v0.18.2`
-- `@matter/nodejs` @ `v0.18.2`
+- `@matter/main` @ `v0.18.3-alpha`
+- `@matter/nodejs` @ `v0.18.3-alpha`
 
 ## v2.6.0 (2026-12-20)
 
