@@ -185,6 +185,100 @@ describe('matterServer storage on real matter.js nodes', () => {
     }, 30000)
   })
 
+  it('brings back the rooms chosen for a robot vacuum after a restart', async () => {
+    const room = (areaId: number, locationName: string) => ({
+      areaId,
+      mapId: null,
+      areaInfo: {
+        locationInfo: { locationName, floorNumber: 0, areaType: null },
+        landmarkInfo: null,
+      },
+    })
+    const vacuum = (): MatterAccessory => ({
+      UUID: 'uuid-vacuum',
+      displayName: 'Vacuum',
+      deviceType: deviceTypes.RoboticVacuumCleaner,
+      serialNumber: 'S',
+      manufacturer: 'Test',
+      model: 'Test',
+      context: {},
+      clusters: {
+        rvcRunMode: {
+          supportedModes: [
+            {
+              label: 'Idle',
+              mode: 0,
+              modeTags: [
+                { value: 16384 },
+              ],
+            },
+            {
+              label: 'Clean',
+              mode: 1,
+              modeTags: [
+                { value: 16385 },
+              ],
+            },
+          ],
+          currentMode: 0,
+        },
+        rvcOperationalState: {
+          operationalStateList: [0, 1, 2, 3, 64, 65, 66].map(operationalStateId => ({ operationalStateId })),
+          operationalState: 66,
+        },
+        // no room chosen, as the plugin declares it at every start
+        serviceArea: {
+          supportedAreas: [
+            room(1, 'Kitchen'),
+            room(2, 'Hall'),
+          ],
+          selectedAreas: [],
+          currentArea: null,
+        },
+      },
+      handlers: {
+        serviceArea: {
+          selectAreas: async () => {},
+        },
+      },
+    })
+
+    const before = bridgeServer('AFAFAFAFAFA1', 55964)
+    await before.start()
+    await before.registerPlatformAccessories('plugin', 'Platform', [
+      vacuum(),
+    ])
+    await before.triggerCommand('uuid-vacuum', 'serviceArea', 'selectAreas', {
+      newAreas: [2],
+    })
+    // the save that follows the registration is still waiting: stopping writes it
+    await before.stop()
+    const entries = JSON.parse(readFileSync(join(matterPath, 'AFAFAFAFAFA1', 'accessories.json'), 'utf-8'))
+    expect(entries).toMatchObject([
+      {
+        uuid: 'uuid-vacuum',
+        clusters: {
+          serviceArea: {
+            selectedAreas: [2],
+          },
+        },
+      },
+    ])
+
+    const after = bridgeServer('AFAFAFAFAFA1', 55964)
+    await after.start()
+    // restored from the cache, before the plugin registers it again
+    expect(after.getLiveState('uuid-vacuum').serviceArea?.selectedAreas).toEqual([2])
+    await after.registerPlatformAccessories('plugin', 'Platform', [
+      vacuum(),
+    ])
+
+    expect(after.getLiveState('uuid-vacuum').serviceArea?.selectedAreas).toEqual([2])
+    expect(after.getAccessory('uuid-vacuum')?.clusters?.serviceArea).toMatchObject({
+      selectedAreas: [2],
+    })
+  }, 30000)
+
   it('keeps the saved state and the plugin context when an accessory comes back with a new structure', async () => {
     const light = (deviceType: MatterAccessory['deviceType'], clusters: MatterAccessory['clusters'], context?: Record<string, unknown>): MatterAccessory => ({
       UUID: 'uuid-shape',

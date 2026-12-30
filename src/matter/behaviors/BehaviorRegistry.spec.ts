@@ -378,6 +378,38 @@ describe('behaviorRegistry', () => {
       expect(accessory._parts![0].clusters.onOff).toEqual({ onOff: true })
     })
 
+    it('should keep a plain copy of lists and objects, with every value as it was', () => {
+      const accessory: InternalMatterAccessory = {
+        uuid: 'accessory-uuid',
+        displayName: 'Test Accessory',
+        clusters: {},
+      } as any
+      accessoriesMap.set('accessory-uuid', accessory)
+      const values = () => ({
+        energy: 9007199254740993n,
+        nothing: null,
+        bytes: new Uint8Array([1, 2]),
+        list: [
+          {
+            id: 1n,
+            name: null,
+            tags: ['a'],
+          },
+        ],
+      })
+      // matter.js hands out its lists as proxies, which structuredClone refuses
+      const state = {
+        ...values(),
+        list: new Proxy(values().list, {}),
+      }
+
+      registry.syncStateToCache('accessory-uuid', 'test', state)
+
+      expect(structuredClone(accessory.clusters!.test)).toEqual(values())
+      state.list[0].tags.push('b')
+      expect(accessory.clusters!.test).toEqual(values())
+    })
+
     it('should handle non-existent accessory gracefully', () => {
       registry.syncStateToCache('nonexistent', 'onOff', { onOff: true })
 

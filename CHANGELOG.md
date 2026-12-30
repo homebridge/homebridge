@@ -2,6 +2,23 @@
 
 All notable changes to `homebridge` will be documented in this file. This project tries to adhere to [Semantic Versioning](http://semver.org/).
 
+## v2.6.1 (Pending Release)
+
+### Changes
+
+- ci: stop the dependency bot updating matter.js
+- fix: read a child bridge port written as text as a number, and ignore one that is not 1 to 65535 (#4091) (@iskhakovzak)
+- fix(matter): save a vacuum to the cache after a room choice, and an energy device after a command
+
+### Homebridge Dependencies
+
+- `@homebridge/hap-nodejs` @ `v2.4.0`
+
+### Matter Dependencies
+
+- `@matter/main` @ `v0.18.2`
+- `@matter/nodejs` @ `v0.18.2`
+
 ## v2.6.0 (2026-12-20)
 
 ### ⚠️ Upgrade notes

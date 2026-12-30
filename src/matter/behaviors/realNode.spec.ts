@@ -88,7 +88,7 @@ afterAll(() => {
 })
 
 /** Register an accessory through the real AccessoryManager and return its endpoint. */
-async function register(accessory: Pick<MatterAccessory, 'deviceType' | 'clusters' | 'handlers'>): Promise<Endpoint> {
+async function register(accessory: Pick<MatterAccessory, 'deviceType' | 'clusters' | 'handlers' | 'parts'>): Promise<Endpoint> {
   await new AccessoryManager().registerAccessory('homebridge-test', 'Test', {
     UUID: 'test-uuid',
     displayName: 'Test',
@@ -848,6 +848,52 @@ describe('serviceArea on a real node', () => {
     // 3 = InvalidSkippedArea
     expect(response).toMatchObject({ status: 3 })
     expect(requests).toEqual([])
+  })
+
+  // The cache copies the clusters with structuredClone when it saves them,
+  // which refuses the lists matter.js hands out
+  const saved = () => structuredClone(accessories.get('test-uuid')?.clusters)?.serviceArea
+
+  it('keeps the selected areas in a form the cache can save after SelectAreas', async () => {
+    const endpoint = await vacuum({
+      selectAreas: async () => {},
+    })
+
+    await invoke(endpoint, 'serviceArea', 'selectAreas', {
+      newAreas: [2],
+    })
+
+    expect(saved()).toMatchObject({
+      selectedAreas: [2],
+      currentArea: 1,
+    })
+  })
+
+  it('keeps the progress in a form the cache can save after SkipArea', async () => {
+    const endpoint = await vacuum({
+      selectAreas: async () => {},
+      skipArea: async () => {},
+    })
+    await write(endpoint, {
+      serviceArea: {
+        currentArea: null,
+        progress: [
+          { areaId: 1, status: 2, totalOperationalTime: null },
+          { areaId: 2, status: 0 },
+        ],
+      },
+    })
+
+    await invoke(endpoint, 'serviceArea', 'skipArea', { skippedArea: 1 })
+
+    expect(saved()).toMatchObject({
+      selectedAreas: [1, 2],
+      currentArea: null,
+    })
+    expect(saved()?.progress).toEqual([
+      { areaId: 1, status: 2, totalOperationalTime: null },
+      { areaId: 2, status: 0 },
+    ])
   })
 })
 
@@ -2836,8 +2882,8 @@ describe('the cached state of energy devices, on a real node', () => {
       esaState: 1,
       powerAdjustmentCapability: { cause: 0 },
     })
-    // the cache is written to disk as JSON, so what is in it must survive that
-    expect(JSON.parse(JSON.stringify(cached('deviceEnergyManagement')?.powerAdjustmentCapability))).toEqual({
+    // the cache is copied with structuredClone and written to disk as JSON, so what is in it must survive both
+    expect(JSON.parse(JSON.stringify(structuredClone(cached('deviceEnergyManagement'))?.powerAdjustmentCapability))).toEqual({
       powerAdjustCapability: [
         {
           minPower: 0,
@@ -2847,6 +2893,90 @@ describe('the cached state of energy devices, on a real node', () => {
         },
       ],
       cause: 0,
+    })
+  })
+
+  it('keeps the power adjustment ranges in a form the cache can save, also on a part', async () => {
+    await register({
+      deviceType: deviceTypes.OnOffLight,
+      clusters: {
+        onOff: { onOff: false },
+      },
+      parts: [
+        {
+          id: 'battery',
+          deviceType: deviceTypes.DeviceEnergyManagement,
+          clusters: {
+            deviceEnergyManagement: {
+              esaType: 13,
+              esaCanGenerate: false,
+              esaState: 1,
+              absMinPower: 0,
+              absMaxPower: 5000000,
+              powerAdjustmentCapability: {
+                powerAdjustCapability: [
+                  {
+                    minPower: 0n,
+                    maxPower: 5000000n,
+                    minDuration: 60,
+                    maxDuration: 3600,
+                  },
+                ],
+                cause: 0,
+              },
+              optOutState: 0,
+            },
+            deviceEnergyManagementMode: {
+              supportedModes: [
+                {
+                  label: 'No optimisation',
+                  mode: 0,
+                  modeTags: [
+                    { value: 16384 },
+                  ],
+                },
+                {
+                  label: 'Local',
+                  mode: 1,
+                  modeTags: [
+                    { value: 16386 },
+                  ],
+                },
+                {
+                  label: 'Grid',
+                  mode: 2,
+                  modeTags: [
+                    { value: 16387 },
+                  ],
+                },
+              ],
+              currentMode: 0,
+            },
+          },
+          handlers: {
+            deviceEnergyManagement: {
+              powerAdjustRequest: async () => {},
+            },
+          },
+        },
+      ],
+    })
+    const part = accessories.get('test-uuid')!._parts![0]
+
+    await invoke(part.endpoint as Endpoint, 'deviceEnergyManagement', 'powerAdjustRequest', { power: 1000000, duration: 600, cause: 1 })
+
+    // structuredClone is how the cache copies the clusters when it saves them.
+    // The values stay as they are: a bigint is not turned into a number.
+    expect(structuredClone(part.clusters)?.deviceEnergyManagement?.powerAdjustmentCapability).toEqual({
+      powerAdjustCapability: [
+        {
+          minPower: 0n,
+          maxPower: 5000000n,
+          minDuration: 60,
+          maxDuration: 3600,
+        },
+      ],
+      cause: 2,
     })
   })
 })

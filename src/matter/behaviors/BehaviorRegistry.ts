@@ -42,6 +42,26 @@ export type MatterCommandHandler = (args?: unknown, context?: MatterHandlerConte
 export type MatterAccessoryMap = Map<string, InternalMatterAccessory>
 
 /**
+ * A plain copy of a value from a behavior's state. matter.js hands out its
+ * lists as proxies, also those inside a struct, and structuredClone refuses
+ * a proxy: an accessory with one in its clusters could not be saved to the
+ * cache. Every other value stays as it is, a bigint included.
+ */
+function plainCopy(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(plainCopy)
+  }
+  // Byte strings (Uint8Array) and dates would be mangled by the copy
+  if (value && typeof value === 'object' && !ArrayBuffer.isView(value) && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
+      key,
+      plainCopy(entry),
+    ]))
+  }
+  return value
+}
+
+/**
  * Registry for behavior handlers and accessory state.
  * Each MatterServer instance has its own BehaviorRegistry.
  */
@@ -234,6 +254,7 @@ export class BehaviorRegistry {
       return
     }
 
+    attributes = plainCopy(attributes) as Record<string, unknown>
     target.clusters[clusterName] = {
       ...target.clusters[clusterName],
       ...attributes,
