@@ -309,7 +309,8 @@ export type MatterServerState = 'off' | 'starting' | 'ready' | 'failed' | 'stopp
  * // Defensive pattern (recommended for plugins that work with or without Matter).
  * // The Matter methods return promises, and a registration is rejected when it can
  * // not be done (for example when the Matter server of the bridge did not start).
- * // Always await them and catch the error: a rejection nobody handles ends Homebridge.
+ * // Always await them and catch the error: your code stops at a rejection that it does not
+ * // handle, and most of them end Homebridge.
  * try {
  *   await api.matter?.registerPlatformAccessories('homebridge-example', 'Example', [{
  *     UUID: api.hap.uuid.generate('my-light'),
@@ -731,7 +732,7 @@ export interface API {
    * ```
    *
    * The Matter methods return promises. Await them inside a `try`/`catch`:
-   * a rejection that nobody handles ends Homebridge.
+   * a rejection that nobody handles ends Homebridge, or the child bridge.
    * ```typescript
    * try {
    *   await api.matter?.registerPlatformAccessories(...)
@@ -739,6 +740,11 @@ export interface API {
    *   log.error('Could not register the Matter accessories:', error)
    * }
    * ```
+   *
+   * There is one exception, since 2.6.1. When a registration is refused because the
+   * Matter server of the bridge failed to start or has stopped, Homebridge logs it
+   * and keeps running. Your own code still stops at that call, so what comes
+   * after it is not done.
    *
    * To find out before the set-up work that the Matter server did not start, see
    * {@link getMatterServerState}. The `try`/`catch` is still needed with it.
@@ -863,7 +869,8 @@ export interface API {
    * server after an internal error. Ask again before later work, such as adding a new device.
    *
    * Keep the `try`/`catch` around the Matter calls too, as the server can stop between this call and
-   * the next one.
+   * the next one. A registration that is refused because the server failed or stopped does not end
+   * Homebridge when nobody handles it, but your own code stops there. Other rejections still end it.
    *
    * The state is about the server for the accessories on the bridge. An accessory that is
    * published on its own (a `RoboticVacuumCleaner`) has its own server, which can work when the

@@ -32,6 +32,7 @@ import { ChildBridgeExternalPortService } from './externalPortService.js'
 import { Logger } from './logger.js'
 import { ChildBridgeMatterMessageHandler } from './matter/ChildBridgeMatterMessageHandler.js'
 import { isMatterActive, isMatterExternalsOnly } from './matter/config.js'
+import { isUnhandledServerRefusal, logUnhandledServerRefusal } from './matter/serverRefusal.js'
 import { PluginManager } from './pluginManager.js'
 import { User } from './user.js'
 import { sendToParent } from './util/ipc.js'
@@ -653,4 +654,20 @@ process.on('SIGTERM', signalHandler.bind(undefined, 'SIGTERM', 15))
  */
 process.on('disconnect', () => {
   shutdownAndExit('Parent process disconnected', 1)
+})
+
+/**
+ * Keep the child bridge running when Homebridge's own Matter server is not there and the plugin did
+ * not handle that its accessories were refused, as cli.ts does for the main bridge.
+ *
+ * A listener for `uncaughtException` that is always there would change how every other error ends
+ * this process. This event does not: Node.js sends it just before `uncaughtException`, only to look
+ * at the error. So a listener is added for this one error alone, and is gone again after it. When a
+ * plugin has set a capture callback, Node.js calls that and sends no `uncaughtException`: the
+ * listener would then stay and take the next error.
+ */
+process.on('uncaughtExceptionMonitor', (error: unknown, origin: string) => {
+  if (isUnhandledServerRefusal(error, origin) && !process.hasUncaughtExceptionCaptureCallback()) {
+    process.once('uncaughtException', () => logUnhandledServerRefusal(error))
+  }
 })

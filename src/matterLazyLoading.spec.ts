@@ -60,6 +60,7 @@ const LIGHTWEIGHT_MATTER_MODULES = [
   'matter/ipc-types.ts',
   'matter/MatterError.ts',
   'matter/MatterPortAllocator.ts',
+  'matter/serverRefusal.ts',
   'matter/sharedTypes.ts',
 ]
 

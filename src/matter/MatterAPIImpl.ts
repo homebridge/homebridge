@@ -18,6 +18,7 @@ import type { InternalMatterAccessory, MatterAccessory } from './index.js'
 import { InternalAPIEvent } from '../api.js'
 import { Logger } from '../logger.js'
 import { clusterNames, clusters, deviceRequirements, deviceTypes, MatterStatus, MatterTypes } from './index.js'
+import { markServerRefusal } from './serverRefusal.js'
 import { SwitchAPIImpl } from './SwitchAPI.js'
 
 const log = Logger.withPrefix('Matter/API')
@@ -329,17 +330,22 @@ export class MatterAPIImpl implements MatterAPI {
       // can tell the accessory was not registered. External accessories are
       // unaffected — they run on their own dedicated server and already await a
       // completion resolver.
+      //
+      // The first two are the fault of the bridge's own server, so they are
+      // marked: they do not end Homebridge when the plugin does not handle
+      // them. Every other error of this API means the call itself was wrong
+      // (too early, or on a bridge without Matter), and is left as it is.
       const matterManager = this.api._matterManager
       const startFailure = matterManager?.getBridgeStartFailure()
       if (startFailure !== undefined) {
-        throw new Error(
+        throw markServerRefusal(new Error(
           `${pluginIdentifier}: Cannot register Matter accessories — the Matter server for this bridge failed to start (${startFailure}). See the error at start-up in the log. HomeKit accessories are not affected.`,
-        )
+        ))
       }
       if (matterManager?.hasBridgeServerStopped()) {
-        throw new Error(
+        throw markServerRefusal(new Error(
           `${pluginIdentifier}: Cannot register Matter accessories — the Matter server for this bridge has stopped. matter.js shut it down after an internal error; see the error in the log. Restart Homebridge to start it again. HomeKit accessories are not affected.`,
-        )
+        ))
       }
       if (matterManager && matterManager.isBridgeServerStarting()) {
         throw new Error(

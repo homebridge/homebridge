@@ -8,6 +8,7 @@ import { Command, InvalidArgumentError } from 'commander'
 import { satisfies } from 'semver'
 
 import { Logger } from './logger.js'
+import { isUnhandledServerRefusal, logUnhandledServerRefusal } from './matter/serverRefusal.js'
 import { Server } from './server.js'
 import { User } from './user.js'
 import getVersion, { getRequiredNodeVersion } from './version.js'
@@ -134,6 +135,14 @@ export default function cli(): void {
       process.kill(process.pid, 'SIGTERM')
     }
   }
-  process.on('uncaughtException', errorHandler)
+  process.on('uncaughtException', (error: unknown, origin: string) => {
+    // The one error that is not fatal: Homebridge's own Matter server is not there, and a plugin
+    // did not handle that its accessories were refused.
+    if (isUnhandledServerRefusal(error, origin)) {
+      logUnhandledServerRefusal(error)
+      return
+    }
+    errorHandler(error)
+  })
   server.start().catch(errorHandler)
 }
