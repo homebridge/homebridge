@@ -12,16 +12,20 @@
 
 import type { EndpointType } from '@matter/main'
 
-import type { HomebridgeAPI, MatterAPI, MatterWorkTracker, PlatformName, PluginIdentifier } from '../api.js'
+import type { HomebridgeAPI, MatterAPI, MatterRegistrationFailure, MatterRegistrationResult, MatterWorkTracker, PlatformName, PluginIdentifier } from '../api.js'
 import type { InternalMatterAccessory, MatterAccessory } from './index.js'
 
 import { InternalAPIEvent } from '../api.js'
 import { Logger } from '../logger.js'
 import { clusterNames, clusters, deviceRequirements, deviceTypes, MatterStatus, MatterTypes } from './index.js'
+import { registrationFailure } from './registrationResult.js'
 import { markServerRefusal } from './serverRefusal.js'
 import { SwitchAPIImpl } from './SwitchAPI.js'
 
 const log = Logger.withPrefix('Matter/API')
+
+/** The reason a plugin is given when the bridge has taken its listeners away, which it does at a shutdown */
+const NOT_TAKING_REGISTRATIONS = 'Homebridge does not take Matter registrations any more, because it is shutting down'
 
 /** The cluster names Homebridge knows, built once: the check runs on every state update and read */
 const VALID_CLUSTER_NAMES = new Set<string>(Object.values(clusterNames))
@@ -45,11 +49,15 @@ const EXTERNAL_DEVICE_TYPES: EndpointType[] = [
  * tracker. A listener's failure is already logged by the listener, so it is not
  * rethrown here - the call keeps resolving the way it always has, only later.
  * @param emit - emits the event, passing the tracker as its last argument
+ * @returns what each listener's work resolved with: nothing at all when there is no listener
  */
-async function emitAndWait(emit: (track: MatterWorkTracker) => void): Promise<void> {
-  const work: Promise<void>[] = []
+async function emitAndWait<T = void>(emit: (track: MatterWorkTracker<T>) => void): Promise<T[]> {
+  const work: Promise<T>[] = []
   emit(promise => work.push(promise))
-  await Promise.allSettled(work)
+  const results = await Promise.allSettled(work)
+  return results.flatMap(result => result.status === 'fulfilled'
+    ? [result.value]
+    : [])
 }
 
 /**
@@ -98,45 +106,45 @@ export class MatterAPIImpl implements MatterAPI {
    * Validate a Matter accessory has required fields
    * @throws MatterAccessoryValidationError if validation fails
    */
-  private validateAccessory(accessory: MatterAccessory, context: string): void {
+  private validateAccessory(accessory: MatterAccessory): void {
     if (!accessory.UUID) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory missing required 'UUID' field`,
+        `Matter accessory missing required 'UUID' field`,
         accessory,
       )
     }
 
     if (!accessory.displayName) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory '${accessory.UUID}' missing required 'displayName' field`,
+        `Matter accessory '${accessory.UUID}' missing required 'displayName' field`,
         accessory,
       )
     }
 
     if (!accessory.deviceType) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'deviceType' field`,
+        `Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'deviceType' field`,
         accessory,
       )
     }
 
     if (!accessory.manufacturer) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'manufacturer' field`,
+        `Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'manufacturer' field`,
         accessory,
       )
     }
 
     if (!accessory.model) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'model' field`,
+        `Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'model' field`,
         accessory,
       )
     }
 
     if (!accessory.serialNumber) {
       throw new MatterAccessoryValidationError(
-        `${context}: Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'serialNumber' field`,
+        `Matter accessory '${accessory.displayName}' (${accessory.UUID}) missing required 'serialNumber' field`,
         accessory,
       )
     }
@@ -144,18 +152,22 @@ export class MatterAPIImpl implements MatterAPI {
 
   /**
    * Validate an array of accessories, logging errors for invalid ones
+   * @param accessories - the accessories of the call
+   * @param context - leading text for the log lines
+   * @param failed - each invalid accessory is added to this list
    * @returns Array of valid accessories only
    */
-  private validateAccessories(accessories: MatterAccessory[], context: string): MatterAccessory[] {
+  private validateAccessories(accessories: MatterAccessory[], context: string, failed: MatterRegistrationFailure[]): MatterAccessory[] {
     const validAccessories: MatterAccessory[] = []
 
     for (const accessory of accessories) {
       try {
-        this.validateAccessory(accessory, context)
+        this.validateAccessory(accessory)
         validAccessories.push(accessory)
       } catch (error) {
+        failed.push(registrationFailure(accessory, error))
         if (error instanceof MatterAccessoryValidationError) {
-          log.error(error.message)
+          log.error(`${context}: ${error.message}`)
           log.error('This accessory will not be registered. Please fix the issue in your plugin.')
         } else {
           log.error(`${context}: Unexpected error validating accessory:`, error)
@@ -278,16 +290,19 @@ export class MatterAPIImpl implements MatterAPI {
    * Register Matter platform accessories
    * Automatically handles external accessories (e.g., RoboticVacuumCleaner) that need dedicated bridges
    * Validates accessories before registration
-   * Returns a promise that resolves when all accessories are fully registered
+   * Returns a promise that resolves when Homebridge is done with every accessory, with the ones
+   * that were not registered. It is rejected only when the call itself can not be served.
    */
   async registerPlatformAccessories(
     pluginIdentifier: PluginIdentifier,
     platformName: PlatformName,
     accessories: MatterAccessory[],
-  ): Promise<void> {
+  ): Promise<MatterRegistrationResult> {
+    const failed: MatterRegistrationFailure[] = []
+
     if (accessories.length === 0) {
       log.warn(`${pluginIdentifier}: Attempted to register 0 Matter accessories`)
-      return
+      return { failed }
     }
 
     this.assertMatterReady(`${pluginIdentifier}: Cannot register Matter accessories`)
@@ -296,11 +311,12 @@ export class MatterAPIImpl implements MatterAPI {
     const validAccessories = this.validateAccessories(
       accessories,
       `registerPlatformAccessories (${pluginIdentifier}/${platformName})`,
+      failed,
     )
 
     if (validAccessories.length === 0) {
       log.error(`${pluginIdentifier}: All ${accessories.length} Matter accessories failed validation`)
-      return
+      return { failed }
     }
 
     if (validAccessories.length < accessories.length) {
@@ -323,13 +339,11 @@ export class MatterAPIImpl implements MatterAPI {
 
     // Handle normal accessories (added to bridge)
     if (normalAccessories.length > 0) {
-      // The bridged register event is emitted fire-and-forget, so if the bridge
-      // Matter server node is not running yet the registration is silently
-      // dropped (the downstream "Matter server not started" error is only
-      // logged) and this call would still resolve. Reject instead, so the plugin
-      // can tell the accessory was not registered. External accessories are
-      // unaffected — they run on their own dedicated server and already await a
-      // completion resolver.
+      // With a bridge Matter server that is not running, no accessory of the
+      // call can be registered. Plugins count on a rejection for that (some go
+      // on with HomeKit only), so it is not told in the result, which is for
+      // single accessories. External accessories are unaffected — they run on
+      // their own dedicated server.
       //
       // The first two are the fault of the bridge's own server, so they are
       // marked: they do not end Homebridge when the plugin does not handle
@@ -368,9 +382,12 @@ export class MatterAPIImpl implements MatterAPI {
 
       // Wait for the bridge to finish, so an updateAccessoryState() straight
       // after reaches an endpoint that exists (#4033)
-      await emitAndWait((track) => {
+      const answers = await emitAndWait<MatterRegistrationFailure[]>((track) => {
         this.api.emit(InternalAPIEvent.REGISTER_MATTER_PLATFORM_ACCESSORIES, pluginIdentifier, platformName, normalAccessories, track)
       })
+      failed.push(...(answers.length > 0
+        ? answers.flat()
+        : normalAccessories.map(accessory => registrationFailure(accessory, NOT_TAKING_REGISTRATIONS))))
     }
 
     // Handle external accessories (standalone bridges)
@@ -390,17 +407,25 @@ export class MatterAPIImpl implements MatterAPI {
 
       // Create a promise to track when external publishing completes
       const registrationId = `${pluginIdentifier}-${Date.now()}-${Math.random()}`
-      const registrationPromise = new Promise<void>((resolve) => {
+      const registrationPromise = new Promise<MatterRegistrationFailure[]>((resolve) => {
         // Store the resolve function so it can be called when publishing completes
         this.api._addPendingExternalRegistration(registrationId, resolve)
       })
 
-      // Emit event with registration ID
-      this.api.emit(InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, externalAccessories, registrationId)
+      // Emit event with registration ID. With no listener nobody would ever
+      // resolve the promise.
+      if (!this.api.emit(InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, externalAccessories, registrationId)) {
+        this.api._resolveExternalRegistration(
+          registrationId,
+          externalAccessories.map(accessory => registrationFailure(accessory, NOT_TAKING_REGISTRATIONS)),
+        )
+      }
 
       // Wait for external publishing to complete
-      await registrationPromise
+      failed.push(...await registrationPromise)
     }
+
+    return { failed }
   }
 
   /**

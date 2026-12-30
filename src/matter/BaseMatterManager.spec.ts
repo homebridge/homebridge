@@ -63,7 +63,7 @@ describe('baseMatterManager', () => {
       notifyStateChange: vi.fn(),
       enableStateMonitoring: vi.fn(),
       disableStateMonitoring: vi.fn(),
-      registerPlatformAccessories: vi.fn().mockResolvedValue(undefined),
+      registerPlatformAccessories: vi.fn().mockResolvedValue([]),
       updatePlatformAccessories: vi.fn().mockResolvedValue(undefined),
       unregisterPlatformAccessories: vi.fn().mockResolvedValue(undefined),
       unregisterAccessory: vi.fn().mockResolvedValue(undefined),
@@ -396,8 +396,10 @@ describe('baseMatterManager', () => {
       const accessories: InternalMatterAccessory[] = [
         { UUID: 'test-1', displayName: 'Test 1' } as any,
       ]
-      // No matterServer set: resolves without throwing (just logs a warning).
-      await expect(manager.handleRegisterPlatformAccessories('test-plugin', 'TestPlatform', accessories)).resolves.toBeUndefined()
+      // No matterServer set: resolves without throwing (logs a warning, and names the accessories).
+      await expect(manager.handleRegisterPlatformAccessories('test-plugin', 'TestPlatform', accessories)).resolves.toEqual([
+        { UUID: 'test-1', displayName: 'Test 1', reason: 'The Matter server of this bridge is not running' },
+      ])
     })
   })
 

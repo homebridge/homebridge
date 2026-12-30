@@ -16,6 +16,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): keep homebridge running when a plugin does not handle a refused registration
 - chore(deps): dependency updates
 - fix(matter): show a cluster a plugin adds to a restored accessory at the first start
+- feat(matter): tell a plugin which accessories of a registration were not registered, and why
 
 ### Homebridge Dependencies
 

@@ -7,6 +7,7 @@
 
 import type { EndpointType, ServerNode } from '@matter/main'
 
+import type { MatterRegistrationFailure } from '../api.js'
 import type { SerializedMatterAccessory } from './accessoryCache.js'
 import type { AccessoryInfo, ServerAccessoryData, ServerAccessoryListEntry } from './managerTypes.js'
 import type { MatterServerConfig } from './sharedTypes.js'
@@ -20,6 +21,7 @@ import { MatterAccessoryCache } from './accessoryCache.js'
 import { BehaviorRegistry, RegistryManager } from './behaviors/index.js'
 import { applyDeclaredClusterFeatures } from './clusterFeatures.js'
 import { createHomebridgeLogFormatter, QUIET_FACILITY_LEVELS } from './logFormatter.js'
+import { registrationFailure } from './registrationResult.js'
 import {
   AccessoryManager,
   AccessoryQuery,
@@ -198,7 +200,12 @@ export class MatterServer extends EventEmitter {
     return this.registrationsInFlight
   }
 
-  async registerPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: MatterAccessory[]): Promise<void> {
+  /**
+   * Register the accessories of one call.
+   * @returns the ones that were not registered
+   */
+  async registerPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: MatterAccessory[]): Promise<MatterRegistrationFailure[]> {
+    const failed: MatterRegistrationFailure[] = []
     // Stamp on both entry and exit and track in-flight calls so the deferred-
     // online settle check never treats a batch that is still registering (or
     // one that takes longer than the settle window) as idle.
@@ -211,7 +218,8 @@ export class MatterServer extends EventEmitter {
         // registerAccessory has logged the reason.
         try {
           await this.accessoryManager.registerAccessory(pluginIdentifier, platformName, accessory, this.getAccessoryManagerDeps())
-        } catch {
+        } catch (error) {
+          failed.push(registrationFailure(accessory, error))
           log.warn(`Skipped Matter accessory ${accessory?.displayName ?? accessory?.UUID} - the other accessories in this call are not affected`)
         }
       }
@@ -219,6 +227,7 @@ export class MatterServer extends EventEmitter {
       this.lastRegistrationAt = Date.now()
       this.registrationsInFlight--
     }
+    return failed
   }
 
   /**

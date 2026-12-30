@@ -104,7 +104,7 @@ describe('childBridgeMatterManager: publishing an external accessory', () => {
         data: { externalBridgeUsername: 'EE:00:00:00:00:01', childBridgeUsername: username },
       },
     })
-    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-1')
+    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-1', [])
   })
 
   it('forwards a state change of the external accessory to the parent', async () => {
@@ -147,14 +147,16 @@ describe('childBridgeMatterManager: publishing an external accessory', () => {
     ], 'registration-2')
 
     expect(publishExternalMatterAccessory).toHaveBeenCalledTimes(1)
-    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-2')
+    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-2', [
+      { UUID: 'ext-1', displayName: 'Vacuum ext-1', reason: 'External Matter accessory Vacuum ext-1 (ext-1) is already published' },
+    ])
   })
 
   it('resolves the registration when the publish fails, and goes on to the next accessory', async () => {
     const server = new FakeExternalServer()
     vi.mocked(publishExternalMatterAccessory)
       .mockRejectedValueOnce(new Error('port in use'))
-      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ notPublished: 'no free port' })
       .mockResolvedValueOnce(publishResult(server))
 
     await manager.handlePublishExternalAccessories([
@@ -166,7 +168,10 @@ describe('childBridgeMatterManager: publishing an external accessory', () => {
     expect(manager.getExternalServer('ext-1')).toBeUndefined()
     expect(manager.getExternalServer('ext-2')).toBeUndefined()
     expect(manager.getExternalServer('ext-3')).toBe(server)
-    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-1')
+    expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-1', [
+      { UUID: 'ext-1', displayName: 'Vacuum ext-1', reason: 'port in use' },
+      { UUID: 'ext-2', displayName: 'Vacuum ext-2', reason: 'no free port' },
+    ])
   })
 
   it('tells the parent when the plugin unregisters the accessory, so it is no longer routed to', async () => {

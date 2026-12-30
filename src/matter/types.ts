@@ -386,9 +386,10 @@ export interface MatterAccessory<T extends UnknownContext = UnknownContext> {
    * an emitter on that copy, so this is never set on the plugin's object and
    * a listener added to it is never called.
    *
-   * To know when an accessory is on the network, await
-   * `api.matter.registerPlatformAccessories()`: its promise resolves when the
-   * accessory (bridged or external) has been registered and published.
+   * To know when an accessory has been registered, await
+   * `api.matter.registerPlatformAccessories()`: when its promise resolves, the
+   * accessory (bridged or external) is registered, or it is in the `failed`
+   * list of the result. An external accessory is then also on the network.
    *
    * @deprecated Never set on the plugin's object. Await `api.matter.registerPlatformAccessories()`.
    */
@@ -450,7 +451,8 @@ export interface MatterConfig extends Record<string, unknown> {
  * Matter Accessory Event Types
  *
  * @deprecated A plugin can not receive these events (see `MatterAccessory._eventEmitter`).
- * Await `api.matter.registerPlatformAccessories()`: it resolves when the accessory is published.
+ * Await `api.matter.registerPlatformAccessories()`: when it resolves, the accessory is published,
+ * or it is in the `failed` list of the result.
  *
  * @group Matter Accessory
  */

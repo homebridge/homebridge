@@ -131,7 +131,7 @@ describe('externalMatterAccessoryPublisher', () => {
         throw new Error('metadata denied')
       })
       const result = await publishExternalMatterAccessory(mockAccessory, mockContext)
-      expect(result?.server).toBe(mockMatterServer)
+      expect(result).toMatchObject({ server: mockMatterServer })
       expect(mockMatterServer.stop).not.toHaveBeenCalled()
       expect(mockPortService.releaseMatterPort).not.toHaveBeenCalled()
       expect(vi.mocked(Logger).internal.warn).toHaveBeenCalledWith(expect.stringContaining('metadata denied'))
@@ -141,32 +141,32 @@ describe('externalMatterAccessoryPublisher', () => {
     })
 
     describe('validation', () => {
-      it('should return null when accessory has no UUID', async () => {
+      it('should give the reason when accessory has no UUID', async () => {
         const invalidAccessory = { ...mockAccessory, UUID: undefined } as any
 
         const result = await publishExternalMatterAccessory(invalidAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'External Matter accessory missing UUID' })
         expect(logErrorSpy).toHaveBeenCalledWith('External Matter accessory missing UUID - skipping')
       })
 
-      it('should return null when accessory has no displayName', async () => {
+      it('should give the reason when accessory has no displayName', async () => {
         const invalidAccessory = { ...mockAccessory, displayName: undefined } as any
 
         const result = await publishExternalMatterAccessory(invalidAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'External Matter accessory test-uuid-123 missing displayName' })
         expect(logErrorSpy).toHaveBeenCalledWith(
           'External Matter accessory test-uuid-123 missing displayName - skipping',
         )
       })
 
-      it('should return null when port allocation fails', async () => {
+      it('should give the reason when port allocation fails', async () => {
         mockPortService.requestMatterPort.mockResolvedValue(null)
 
         const result = await publishExternalMatterAccessory(mockAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'Failed to allocate Matter port for external Matter accessory Test Vacuum' })
         expect(logErrorSpy).toHaveBeenCalledWith(
           'Failed to allocate Matter port for external Matter accessory Test Vacuum',
         )
@@ -175,12 +175,12 @@ describe('externalMatterAccessoryPublisher', () => {
         )
       })
 
-      it('should return null when port allocation returns undefined', async () => {
+      it('should give the reason when port allocation returns undefined', async () => {
         mockPortService.requestMatterPort.mockResolvedValue(undefined)
 
         const result = await publishExternalMatterAccessory(mockAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'Failed to allocate Matter port for external Matter accessory Test Vacuum' })
         expect(logErrorSpy).toHaveBeenCalledWith(
           'Failed to allocate Matter port for external Matter accessory Test Vacuum',
         )
@@ -493,7 +493,7 @@ describe('externalMatterAccessoryPublisher', () => {
 
         const result = await publishExternalMatterAccessory(mockAccessory, mockContext)
 
-        expect(result?.commissioningInfo).toEqual({
+        expect(result).toHaveProperty('commissioningInfo', {
           qrCode: undefined,
           manualPairingCode: undefined,
           serialNumber: 'SN-123',
@@ -508,7 +508,7 @@ describe('externalMatterAccessoryPublisher', () => {
 
         const result = await publishExternalMatterAccessory(invalidAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'External Matter accessory missing UUID' })
         expect(logErrorSpy).toHaveBeenCalledWith('External Matter accessory missing UUID - skipping')
       })
 
@@ -517,7 +517,7 @@ describe('externalMatterAccessoryPublisher', () => {
 
         const result = await publishExternalMatterAccessory(invalidAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'External Matter accessory test-uuid-123 missing displayName' })
       })
 
       it('should handle MAC address with different format', async () => {
@@ -533,7 +533,7 @@ describe('externalMatterAccessoryPublisher', () => {
 
         const result = await publishExternalMatterAccessory(mockAccessory, mockContext)
 
-        expect(result).toBeNull()
+        expect(result).toEqual({ notPublished: 'Failed to allocate Matter port for external Matter accessory Test Vacuum' })
       })
 
       it('gives the port back when the server does not accept its config', async () => {

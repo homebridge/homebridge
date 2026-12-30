@@ -382,11 +382,14 @@ describe('homebridgeAPI', () => {
       const resolve = vi.fn()
       ;(api as any)._pendingExternalRegistrations.set('registration-1', resolve)
 
-      api._resolveExternalRegistration('registration-1')
-      api._resolveExternalRegistration('registration-1')
-      api._resolveExternalRegistration('never-registered')
+      const failed = [
+        { UUID: 'uuid-1', displayName: 'Vacuum', reason: 'port in use' },
+      ]
+      api._resolveExternalRegistration('registration-1', failed)
+      api._resolveExternalRegistration('registration-1', [])
+      api._resolveExternalRegistration('never-registered', [])
 
-      expect(resolve).toHaveBeenCalledOnce()
+      expect(resolve).toHaveBeenCalledExactlyOnceWith(failed)
       expect((api as any)._pendingExternalRegistrations.size).toBe(0)
     })
   })

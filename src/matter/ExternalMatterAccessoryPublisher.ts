@@ -60,27 +60,35 @@ export interface PublishedExternalAccessory {
 }
 
 /**
+ * An external Matter accessory that could not be published, for a reason that is no error
+ */
+export interface ExternalAccessoryNotPublished {
+  /** Why it was not published */
+  notPublished: string
+}
+
+/**
  * Publish an external Matter accessory on its own dedicated Matter server.
  * This is required for devices like Robotic Vacuum Cleaners that Apple Home
  * requires to be on their own bridge.
  *
  * @param accessory - The Matter accessory to publish
  * @param context - Configuration context for publishing
- * @returns Published accessory info, or null if publishing failed
+ * @returns Published accessory info, or why it was not published (already logged)
  */
 export async function publishExternalMatterAccessory(
   accessory: InternalMatterAccessory,
   context: ExternalAccessoryPublishContext,
-): Promise<PublishedExternalAccessory | null> {
+): Promise<PublishedExternalAccessory | ExternalAccessoryNotPublished> {
   // Validate accessory has required fields
   if (!accessory.UUID) {
     log.error('External Matter accessory missing UUID - skipping')
-    return null
+    return { notPublished: 'External Matter accessory missing UUID' }
   }
 
   if (!accessory.displayName) {
     log.error(`External Matter accessory ${accessory.UUID} missing displayName - skipping`)
-    return null
+    return { notPublished: `External Matter accessory ${accessory.UUID} missing displayName` }
   }
 
   // Generate deterministic MAC address from UUID (same pattern as HAP external accessories)
@@ -92,9 +100,10 @@ export async function publishExternalMatterAccessory(
   // Allocate Matter port for the external Matter server
   const port = await context.portService.requestMatterPort(uniqueId)
   if (!port) {
-    log.error(`Failed to allocate Matter port for external Matter accessory ${accessory.displayName}`)
+    const notPublished = `Failed to allocate Matter port for external Matter accessory ${accessory.displayName}`
+    log.error(notPublished)
     log.error('Please configure matterPorts in config.json or free up ports in the default range (5530-5541)')
-    return null
+    return { notPublished }
   }
 
   log.info(`Allocated port ${port} for external Matter accessory: ${accessory.displayName}`)
