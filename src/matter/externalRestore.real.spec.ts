@@ -158,10 +158,13 @@ describe('external restoration on real Matter nodes', () => {
       await live.accessoryCache.save(live.accessories)
     }
 
-    async function seed(composed = false): Promise<void> {
+    async function seed(composed = false, parts?: InternalMatterAccessory['parts']): Promise<void> {
       const server = createServer()
       await server.start()
-      await server.registerAccessory('synthetic-plugin', 'SyntheticPlatform', accessory(composed))
+      await server.registerAccessory('synthetic-plugin', 'SyntheticPlatform', {
+        ...accessory(composed),
+        parts,
+      })
       await TestFabric({
         fabrics: node(server).env.get(MatterFabricManager),
         index: 1,
@@ -190,6 +193,58 @@ describe('external restoration on real Matter nodes', () => {
       node,
     }
   }
+
+  it('saves what a command did to a part, at every restart', async () => {
+    const f = fixture(true)
+    const parts = (): InternalMatterAccessory['parts'] => ['left', 'right'].map(id => ({
+      id,
+      deviceType: deviceTypes.OnOffLight,
+      clusters: {
+        onOff: { onOff: false },
+      },
+      handlers: {
+        onOff: {
+          on: async () => {},
+          off: async () => {},
+        },
+      },
+    }))
+    await f.seed(false, parts())
+
+    for (const [command, before, after] of [
+      ['on', false, true],
+      ['off', true, false],
+    ] as const) {
+      const manager = f.manager()
+      await manager.restoreCachedAccessories(false)
+      const server = manager.getExternalServer(f.uuid)!
+      expect(server.getLiveState(f.uuid, 'left').onOff?.onOff).toBe(before)
+      await expect(manager.attach({
+        ...f.accessory(),
+        parts: parts(),
+      })).resolves.toBe(true)
+
+      await server.triggerCommand(f.uuid, 'onOff', command, undefined, 'left')
+      await f.save(server)
+      await server.stop()
+
+      const [entry] = JSON.parse(readFileSync(join(f.folder, 'accessories.json'), 'utf-8'))
+      expect(entry.parts).toMatchObject([
+        {
+          id: 'left',
+          clusters: {
+            onOff: { onOff: after },
+          },
+        },
+        {
+          id: 'right',
+          clusters: {
+            onOff: { onOff: false },
+          },
+        },
+      ])
+    }
+  }, 30000)
 
   it('replaces the external endpoint on three disk restores without collisions or losing the fabric', async () => {
     const f = fixture(true)

@@ -395,7 +395,15 @@ export class AccessoryManager {
             ...existing,
             ...accessory,
             endpoint: existing.endpoint,
-            _parts: existing._parts,
+            // As a fresh registration builds them: the plugin's parts with
+            // their live endpoints. A command or an update changes the state
+            // in _parts and a save reads it from parts, so the two must share
+            // each part's clusters.
+            _parts: existing._parts?.map(restoredPart => ({
+              ...restoredPart,
+              ...accessory.parts?.find(part => part.id === restoredPart.id),
+              endpoint: restoredPart.endpoint,
+            })),
             registered: true,
             _restoredFromCache: false,
             _declared: declared,

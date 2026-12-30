@@ -1,6 +1,7 @@
 import type { ServerNode } from '@matter/main'
 
-import type { MatterAccessory } from './types.js'
+import type { SerializedMatterAccessory } from './accessoryCache.js'
+import type { MatterAccessory, MatterAccessoryPart } from './types.js'
 
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -315,6 +316,169 @@ describe('matterServer storage on real matter.js nodes', () => {
     expect(after.getLiveState('uuid-shape').levelControl?.currentLevel).toBe(10)
     expect(dimmable.context).toEqual({ room: 'hall' })
   }, 30000)
+
+  describe('the parts of a restored accessory the plugin registers again', () => {
+    const light = (id: string, extra: Partial<MatterAccessoryPart> = {}): MatterAccessoryPart => ({
+      id,
+      displayName: id,
+      deviceType: deviceTypes.DimmableLight,
+      // "off" at every start, whatever the light is doing
+      clusters: {
+        onOff: { onOff: false },
+        levelControl: { currentLevel: 100, minLevel: 1, maxLevel: 254 },
+      },
+      handlers: {
+        onOff: {
+          on: async () => {},
+          off: async () => {},
+        },
+      },
+      ...extra,
+    })
+    const lights = (parts: MatterAccessoryPart[]): MatterAccessory => ({
+      UUID: 'uuid-lights',
+      displayName: 'Lights',
+      deviceType: deviceTypes.OnOffLight,
+      serialNumber: 'S',
+      manufacturer: 'Test',
+      model: 'Test',
+      context: {},
+      clusters: {
+        onOff: { onOff: false },
+      },
+      parts,
+    })
+
+    /**
+     * Run one session: start, let the plugin register the accessory, do
+     * something with it, and stop, which writes the save that is waiting.
+     *
+     * @returns whether each part is on, by part id: as restored from the cache, and as saved at the end
+     */
+    async function session(
+      uniqueId: string,
+      port: number,
+      parts: MatterAccessoryPart[],
+      use: (server: MatterServer) => Promise<unknown> = async () => {},
+    ): Promise<{ restored: Record<string, unknown>, saved: Record<string, unknown> }> {
+      const server = bridgeServer(uniqueId, port)
+      await server.start()
+      const restored = Object.fromEntries((server.getAccessory('uuid-lights')?.parts ?? [])
+        .map(part => [part.id, server.getLiveState('uuid-lights', part.id).onOff?.onOff]))
+      await server.registerPlatformAccessories('plugin', 'Platform', [
+        lights(parts),
+      ])
+      await use(server)
+      await server.stop()
+      const [entry] = JSON.parse(readFileSync(join(matterPath, uniqueId, 'accessories.json'), 'utf-8')) as SerializedMatterAccessory[]
+      const saved = Object.fromEntries((entry.parts ?? []).map(part => [part.id, part.clusters.onOff.onOff]))
+      return { restored, saved }
+    }
+
+    it('saves what a command did to each part, at every restart', async () => {
+      const run = (use?: (server: MatterServer) => Promise<unknown>) => session('ACACACACACA1', 55965, [
+        light('left'),
+        light('right'),
+      ], use)
+
+      const first = await run(server => server.triggerCommand('uuid-lights', 'onOff', 'on', undefined, 'left'))
+      expect(first.saved).toEqual({ left: true, right: false })
+
+      const second = await run(async (server) => {
+        await server.triggerCommand('uuid-lights', 'onOff', 'off', undefined, 'left')
+        await server.triggerCommand('uuid-lights', 'onOff', 'on', undefined, 'right')
+      })
+      expect(second).toEqual({
+        restored: { left: true, right: false },
+        saved: { left: false, right: true },
+      })
+
+      const third = await run(server => server.triggerCommand('uuid-lights', 'onOff', 'off', undefined, 'right'))
+      expect(third).toEqual({
+        restored: { left: false, right: true },
+        saved: { left: false, right: false },
+      })
+      expect((await run()).restored).toEqual({ left: false, right: false })
+    }, 30000)
+
+    it('saves the state the plugin reports for a part, also after it updates the accessory', async () => {
+      const parts = () => [
+        light('left'),
+        light('right'),
+      ]
+      await session('ACACACACACA2', 55966, parts())
+
+      const { saved } = await session('ACACACACACA2', 55966, parts(), async (server) => {
+        await server.updateAccessoryState('uuid-lights', 'onOff', { onOff: true }, 'left')
+        await server.updatePlatformAccessories([
+          {
+            ...lights(parts()),
+            displayName: 'Lights renamed',
+          },
+        ])
+        await server.updateAccessoryState('uuid-lights', 'onOff', { onOff: true }, 'right')
+        // what a plugin reads back
+        expect(server.getAccessory('uuid-lights')?.parts?.map(part => part.clusters.onOff)).toEqual([
+          { onOff: true },
+          { onOff: true },
+        ])
+      })
+
+      expect(saved).toEqual({ left: true, right: true })
+    }, 30000)
+
+    it('keeps the state of a part when the plugin adds and removes other parts', async () => {
+      await session('ACACACACACA3', 55967, [
+        light('left'),
+        light('right'),
+      ], server => server.triggerCommand('uuid-lights', 'onOff', 'on', undefined, 'left'))
+      await session('ACACACACACA3', 55967, [
+        light('left'),
+        light('right'),
+      ], server => server.triggerCommand('uuid-lights', 'onOff', 'off', undefined, 'left'))
+
+      // a plugin update: "right" is gone, "extra" is new
+      const changed = await session('ACACACACACA3', 55967, [
+        light('left'),
+        light('extra'),
+      ], server => server.triggerCommand('uuid-lights', 'onOff', 'on', undefined, 'extra'))
+      expect(changed.saved).toEqual({ left: false, extra: true })
+
+      const after = await session('ACACACACACA3', 55967, [
+        light('left'),
+        light('extra'),
+      ], server => server.triggerCommand('uuid-lights', 'onOff', 'off', undefined, 'extra'))
+      expect(after).toEqual({
+        restored: { left: false, extra: true },
+        saved: { left: false, extra: false },
+      })
+    }, 30000)
+
+    it('shows the ui the name and the new setting the plugin declares for a part', async () => {
+      await session('ACACACACACA4', 55968, [
+        light('left'),
+      ])
+
+      const renamed = light('left', {
+        displayName: 'Left renamed',
+        clusters: {
+          onOff: { onOff: false },
+          levelControl: { currentLevel: 100, minLevel: 1, maxLevel: 200 },
+        },
+      })
+      await session('ACACACACACA4', 55968, [renamed], async (server) => {
+        expect(server.getLiveState('uuid-lights', 'left').levelControl?.maxLevel).toBe(200)
+        expect(server.getAccessoryInfo('uuid-lights')?.parts).toMatchObject([
+          {
+            displayName: 'Left renamed',
+            clusters: {
+              levelControl: { maxLevel: 200 },
+            },
+          },
+        ])
+      })
+    }, 30000)
+  })
 
   describe('a new setting the plugin declares for a restored accessory', () => {
     const dimmer = (levelControl: Record<string, unknown>, extra: Partial<MatterAccessory> = {}): MatterAccessory => ({
