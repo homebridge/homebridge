@@ -222,7 +222,9 @@ describe('external Matter cache restoration', () => {
     }
     expect(await f.manager.attach(replacement)).toBe(true)
     expect(f.manager.getExternalServer(cached.UUID)?.registerAccessory).toHaveBeenCalledWith(
-      'test-plugin', 'ExternalMatter', replacement,
+      'test-plugin',
+      'ExternalMatter',
+      replacement,
     )
     expect(await f.manager.attach(replacement)).toBe(false)
     expect(f.manager.published).toHaveBeenCalledTimes(1)

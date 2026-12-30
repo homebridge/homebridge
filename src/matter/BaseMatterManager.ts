@@ -377,8 +377,7 @@ export abstract class BaseMatterManager {
       return false
     }
     // Reuse the existing shape reconciliation and handler registration path.
-    await server.registerAccessory(accessory._associatedPlugin || 'unknown',
-      accessory._associatedPlatform || 'ExternalMatter', accessory)
+    await server.registerAccessory(accessory._associatedPlugin || 'unknown', accessory._associatedPlatform || 'ExternalMatter', accessory)
     this.pendingExternalRegistrations.delete(accessory.UUID)
     accessory._eventEmitter?.emit('ready', server.port)
     return true

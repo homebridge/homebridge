@@ -14,15 +14,16 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - feat(api): add getMatterServerState, so a plugin can see if the Matter server is ready or failed
 - feat(matter): check that a child bridge's matter port is free before its plugin starts
 - fix(matter): keep homebridge running when a plugin does not handle a refused registration
+- chore(deps): dependency updates
 
 ### Homebridge Dependencies
 
-- `@homebridge/hap-nodejs` @ `v2.4.0`
+- `@homebridge/hap-nodejs` @ `v2.4.1-beta`
 
 ### Matter Dependencies
 
-- `@matter/main` @ `v0.18.2`
-- `@matter/nodejs` @ `v0.18.2`
+- `@matter/main` @ `v0.18.3-alpha`
+- `@matter/nodejs` @ `v0.18.3-alpha`
 
 ## v2.6.0 (2026-12-20)
 

@@ -63,9 +63,9 @@
     "watch": "nodemon"
   },
   "dependencies": {
-    "@homebridge/hap-nodejs": "2.4.0",
-    "@matter/main": "0.18.2",
-    "@matter/nodejs": "0.18.2",
+    "@homebridge/hap-nodejs": "2.4.1-beta.2",
+    "@matter/main": "0.18.3-alpha.0-20261229-e4e7d8668",
+    "@matter/nodejs": "0.18.3-alpha.0-20261229-e4e7d8668",
     "chalk": "6.0.1",
     "commander": "15.1.0",
     "fs-extra": "11.4.1",
@@ -74,22 +74,22 @@
     "source-map-support": "0.5.21"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^10.0.0",
+    "@antfu/eslint-config": "^11.0.0",
     "@types/fs-extra": "^11.0.4",
     "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
     "@types/source-map-support": "^0.5.10",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint-plugin-format": "^2.0.1",
-    "nodemon": "^3.1.14",
-    "rimraf": "^6.1.5",
+    "nodemon": "^3.1.15",
+    "rimraf": "^6.1.7",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
   "overrides": {
     "micromark-extension-math": {
-      "katex": "^0.19.1"
+      "katex": "^0.19.5"
     },
     "oxfmt": {
       "tinypool": "^2.2.0"

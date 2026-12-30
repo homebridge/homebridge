@@ -321,7 +321,9 @@ describe('externalMatterAccessoryPublisher', () => {
         const accessory = { ...mockAccessory, _associatedPlatform: 'VacuumPlatform' }
         await publishExternalMatterAccessory(accessory, mockContext)
         expect(mockMatterServer.registerAccessory).toHaveBeenCalledWith(
-          'homebridge-test-plugin', 'VacuumPlatform', accessory,
+          'homebridge-test-plugin',
+          'VacuumPlatform',
+          accessory,
         )
       })
 

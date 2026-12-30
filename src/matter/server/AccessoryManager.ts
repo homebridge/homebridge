@@ -417,8 +417,7 @@ export class AccessoryManager {
             const partEndpointId = `${accessory.UUID}-part-${part.id}`
             deps.behaviorRegistry.registerPartEndpoint(partEndpointId, accessory.UUID, part.id)
             if ((accessory as InternalMatterAccessory)._restoredFromCache) {
-              deps.behaviorRegistry.registerHandlerSource(partEndpointId,
-                () => accessory.parts?.find(candidate => candidate.id === part.id)?.handlers)
+              deps.behaviorRegistry.registerHandlerSource(partEndpointId, () => accessory.parts?.find(candidate => candidate.id === part.id)?.handlers)
             }
             if (!part.handlers) {
               continue
@@ -1383,10 +1382,9 @@ export class AccessoryManager {
     deps.registryManager.registerEndpoint(accessory.UUID, deps.behaviorRegistry)
 
     // Cache callbacks may replace handlers after this endpoint is already online.
-    deps.behaviorRegistry.registerHandlerSource(accessory.UUID,
-      (accessory as InternalMatterAccessory)._restoredFromCache
-        ? () => accessory.handlers
-        : undefined)
+    deps.behaviorRegistry.registerHandlerSource(accessory.UUID, (accessory as InternalMatterAccessory)._restoredFromCache
+      ? () => accessory.handlers
+      : undefined)
     if (!accessory.handlers) {
       return
     }
@@ -1498,8 +1496,7 @@ export class AccessoryManager {
       deps.registryManager.registerEndpoint(partEndpointId, deps.behaviorRegistry)
       if (part.handlers) {
         if ((accessory as InternalMatterAccessory)._restoredFromCache) {
-          deps.behaviorRegistry.registerHandlerSource(partEndpointId,
-            () => accessory.parts?.find(candidate => candidate.id === part.id)?.handlers)
+          deps.behaviorRegistry.registerHandlerSource(partEndpointId, () => accessory.parts?.find(candidate => candidate.id === part.id)?.handlers)
         }
         for (const [clusterName, handlers] of Object.entries(part.handlers)) {
           for (const [commandName, handler] of Object.entries(handlers)) {

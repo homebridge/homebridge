@@ -123,10 +123,18 @@ describe('switchAPIImpl.emitGesture', () => {
 
     expect(updateAccessoryState).toHaveBeenCalledTimes(2)
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      1, 'uuid-single', clusterNames.Switch, { currentPosition: 1 }, undefined,
+      1,
+      'uuid-single',
+      clusterNames.Switch,
+      { currentPosition: 1 },
+      undefined,
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      2, 'uuid-single', clusterNames.Switch, { currentPosition: 0 }, undefined,
+      2,
+      'uuid-single',
+      clusterNames.Switch,
+      { currentPosition: 0 },
+      undefined,
     )
   })
 
@@ -137,16 +145,32 @@ describe('switchAPIImpl.emitGesture', () => {
 
     expect(updateAccessoryState).toHaveBeenCalledTimes(4)
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      1, 'uuid-double', clusterNames.Switch, { currentPosition: 1 }, undefined,
+      1,
+      'uuid-double',
+      clusterNames.Switch,
+      { currentPosition: 1 },
+      undefined,
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      2, 'uuid-double', clusterNames.Switch, { currentPosition: 0 }, undefined,
+      2,
+      'uuid-double',
+      clusterNames.Switch,
+      { currentPosition: 0 },
+      undefined,
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      3, 'uuid-double', clusterNames.Switch, { currentPosition: 1 }, undefined,
+      3,
+      'uuid-double',
+      clusterNames.Switch,
+      { currentPosition: 1 },
+      undefined,
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      4, 'uuid-double', clusterNames.Switch, { currentPosition: 0 }, undefined,
+      4,
+      'uuid-double',
+      clusterNames.Switch,
+      { currentPosition: 0 },
+      undefined,
     )
   })
 
@@ -157,10 +181,18 @@ describe('switchAPIImpl.emitGesture', () => {
 
     expect(updateAccessoryState).toHaveBeenCalledTimes(2)
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      1, 'uuid-long', clusterNames.Switch, { currentPosition: 1 }, undefined,
+      1,
+      'uuid-long',
+      clusterNames.Switch,
+      { currentPosition: 1 },
+      undefined,
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      2, 'uuid-long', clusterNames.Switch, { currentPosition: 0 }, undefined,
+      2,
+      'uuid-long',
+      clusterNames.Switch,
+      { currentPosition: 0 },
+      undefined,
     )
   })
 
@@ -204,10 +236,18 @@ describe('switchAPIImpl.emitGesture', () => {
     await switchApi.emitGesture('uuid-opts', 'singlePress', { position: 2, partId: 'btn' })
 
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      1, 'uuid-opts', clusterNames.Switch, { currentPosition: 2 }, 'btn',
+      1,
+      'uuid-opts',
+      clusterNames.Switch,
+      { currentPosition: 2 },
+      'btn',
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      2, 'uuid-opts', clusterNames.Switch, { currentPosition: 0 }, 'btn',
+      2,
+      'uuid-opts',
+      clusterNames.Switch,
+      { currentPosition: 0 },
+      'btn',
     )
   })
 
@@ -218,10 +258,18 @@ describe('switchAPIImpl.emitGesture', () => {
 
     expect(updateAccessoryState).toHaveBeenCalledTimes(4)
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      1, 'uuid-double-opts', clusterNames.Switch, { currentPosition: 3 }, 'top',
+      1,
+      'uuid-double-opts',
+      clusterNames.Switch,
+      { currentPosition: 3 },
+      'top',
     )
     expect(updateAccessoryState).toHaveBeenNthCalledWith(
-      3, 'uuid-double-opts', clusterNames.Switch, { currentPosition: 3 }, 'top',
+      3,
+      'uuid-double-opts',
+      clusterNames.Switch,
+      { currentPosition: 3 },
+      'top',
     )
   })
 

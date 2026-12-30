@@ -1019,8 +1019,7 @@ describe('server', () => {
       ;(server as any).handleGetMatterAccessoryInfo('unknown-uuid')
 
       const errorEvent = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'accessoryInfoData' && (payload as any)?.data?.error,
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'accessoryInfoData' && (payload as any)?.data?.error)
       expect(errorEvent).toBeDefined()
     })
 
@@ -1051,8 +1050,7 @@ describe('server', () => {
       const notFound = sendSpy.mock.calls.find(([id, payload]) =>
         id === 'matterEvent'
         && (payload as any)?.type === 'accessoryInfoData'
-        && (payload as any)?.data?.error === `Accessory ${uuid} not found`,
-      )
+        && (payload as any)?.data?.error === `Accessory ${uuid} not found`)
       expect(notFound).toBeDefined()
     })
 
@@ -1088,8 +1086,7 @@ describe('server', () => {
       ;(server as any).handleGetMatterAccessoryInfo(undefined)
 
       const errorEvent = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.data?.error === 'UUID is required',
-      )
+        id === 'matterEvent' && (payload as any)?.data?.error === 'UUID is required')
       expect(errorEvent).toBeDefined()
     })
 
@@ -1386,8 +1383,7 @@ describe('server', () => {
       const notFound = sendSpy.mock.calls.find(([id, payload]) =>
         id === 'matterEvent'
         && (payload as any)?.type === 'accessoryControlResponse'
-        && (payload as any)?.data?.error === 'Accessory not found',
-      )
+        && (payload as any)?.data?.error === 'Accessory not found')
       expect(notFound).toBeDefined()
     })
 
@@ -1436,8 +1432,7 @@ describe('server', () => {
       })
 
       const response = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'accessoryControlResponse',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'accessoryControlResponse')
       expect(response).toBeDefined()
       expect((response![1] as any).correlationId).toBe('ctrl-corr-1')
     })
@@ -1483,8 +1478,7 @@ describe('server', () => {
       const response = sendSpy.mock.calls.find(([id, payload]) =>
         id === 'matterEvent'
         && (payload as any)?.type === 'accessoryControlResponse'
-        && (payload as any)?.data?.error === expectedError,
-      )
+        && (payload as any)?.data?.error === expectedError)
       expect(response).toBeDefined()
       expect((response![1] as any).correlationId).toBe('corr-fail')
     })
@@ -1501,8 +1495,7 @@ describe('server', () => {
       vi.spyOn(server as any, 'handleTriggerMatterCommand').mockImplementation(() =>
         succeeds
           ? Promise.resolve()
-          : Promise.reject(new Error('cluster rejected')),
-      )
+          : Promise.reject(new Error('cluster rejected')))
 
       await (server as any).handleMatterAccessoryControl({
         uuid: 'ctrl-uuid',
@@ -1514,8 +1507,7 @@ describe('server', () => {
       })
 
       const response = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'accessoryControlResponse',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'accessoryControlResponse')
       expect(response).toBeDefined()
       expect((response![1] as any).correlationId).toBe('corr-main')
       expect((response![1] as any).data.success).toBe(succeeds)
@@ -1753,8 +1745,7 @@ describe('server', () => {
         return (sendSpy.mock.calls as [string, MatterEventPayload][]).filter(([id, payload]) =>
           id === 'matterEvent'
           && payload?.type === 'accessoryControlResponse'
-          && payload?.data?.error === 'Accessory not found',
-        )
+          && payload?.data?.error === 'Accessory not found')
       }
 
       it('answers the ui instead of leaving it to time out', async () => {
@@ -1836,8 +1827,7 @@ describe('server', () => {
       ;(server as any).handleStopMatterMonitoring()
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped')
       expect(ack).toBeDefined()
       expect((ack![1] as any).data).toMatchObject({ success: true, alreadyStopped: true })
     })
@@ -1858,8 +1848,7 @@ describe('server', () => {
       ;(server as any).handleStartMatterMonitoring({ correlationId: 'start-1' })
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStarted',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStarted')
       expect(ack).toBeDefined()
       expect((ack![1] as any).correlationId).toBe('start-1')
       expect((ack![1] as any).data).toMatchObject({ success: true })
@@ -1880,8 +1869,7 @@ describe('server', () => {
       ;(server as any).handleStartMatterMonitoring({ correlationId: 'start-2' })
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStarted',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStarted')
       expect(ack).toBeDefined()
       expect((ack![1] as any).correlationId).toBe('start-2')
       expect((ack![1] as any).data).toMatchObject({ success: true, alreadyActive: true })
@@ -1900,8 +1888,7 @@ describe('server', () => {
       ;(server as any).handleStopMatterMonitoring({ correlationId: 'stop-1' })
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped')
       expect(ack).toBeDefined()
       expect((ack![1] as any).correlationId).toBe('stop-1')
       expect((ack![1] as any).data).toMatchObject({ success: true })
@@ -1921,8 +1908,7 @@ describe('server', () => {
       ;(server as any).handleStopMatterMonitoring({ correlationId: 'stop-2' })
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped')
       expect(ack).toBeDefined()
       expect((ack![1] as any).correlationId).toBe('stop-2')
       expect((ack![1] as any).data).toMatchObject({ success: true, othersActive: true })
@@ -1938,8 +1924,7 @@ describe('server', () => {
       ;(server as any).handleStopMatterMonitoring({ correlationId: 'stop-3' })
 
       const ack = sendSpy.mock.calls.find(([id, payload]) =>
-        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped',
-      )
+        id === 'matterEvent' && (payload as any)?.type === 'monitoringStopped')
       expect(ack).toBeDefined()
       expect((ack![1] as any).correlationId).toBe('stop-3')
       expect((ack![1] as any).data).toMatchObject({ success: true, alreadyStopped: true })
