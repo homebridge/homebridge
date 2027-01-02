@@ -597,6 +597,36 @@ describe('baseMatterManager', () => {
       expect(mockMatterServer.unregisterAccessory).not.toHaveBeenCalled()
     })
 
+    it('hands the plugin a copy of the cached context, so a change to it leaves the cached entry as it was saved', async () => {
+      const configureMatterAccessory = vi.fn()
+      mockPluginManager.getPlugin = vi.fn().mockReturnValue({
+        getPluginIdentifier: vi.fn().mockReturnValue('test-plugin'),
+        getActiveDynamicPlatform: vi.fn().mockReturnValue({ configureMatterAccessory }),
+      })
+      const cached = {
+        uuid: 'cached-1',
+        displayName: 'Cached Light',
+        plugin: 'test-plugin',
+        platform: 'TestPlatform',
+        context: {
+          device: { id: 7 },
+        },
+      }
+      mockMatterServer.getAllCachedAccessories = vi.fn().mockReturnValue([cached])
+      manager.setMatterServer(mockMatterServer)
+
+      await manager.restoreCachedAccessories(false)
+
+      const given = configureMatterAccessory.mock.calls[0][0]
+      expect(given.context).toEqual({
+        device: { id: 7 },
+      })
+      given.context.device.counter = 10n
+      expect(cached.context).toEqual({
+        device: { id: 7 },
+      })
+    })
+
     it('should remove orphaned accessories when keepOrphaned is false', () => {
       mockPluginManager.getPlugin = vi.fn().mockReturnValue(null)
       mockPluginManager.getPluginByActiveDynamicPlatform = vi.fn().mockImplementation(() => {

@@ -900,7 +900,8 @@ export class AccessoryManager {
         for (const part of accessory.parts ?? []) {
           this.keepKnownState(part.clusters, cached.parts?.find(cachedPart => cachedPart.id === part.id)?.clusters, cached.declared?.parts?.[part.id])
         }
-        accessory.context = contextToKeep(accessory.context, cached.context)
+        // a copy: the cached entry must stay as it was saved when the plugin changes its context
+        accessory.context = contextToKeep(accessory.context, structuredClone(cached.context))
 
         log.debug(`Restored cached state for Matter accessory: ${accessory.displayName}`)
       }

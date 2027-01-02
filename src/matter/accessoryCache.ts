@@ -93,6 +93,17 @@ export function handlerClusterNames(handlers?: Record<string, unknown>): string[
 }
 
 /**
+ * A copy of a plugin's context as the cache file holds it: what JSON can
+ * write. Throws for a value JSON can not write (a bigint, a circular reference).
+ */
+function jsonCopy<T>(value: T): T {
+  const text: string | undefined = JSON.stringify(value)
+  return text === undefined
+    ? undefined as T
+    : JSON.parse(text)
+}
+
+/**
  * Matter Accessory Cache Manager
  */
 export class MatterAccessoryCache {
@@ -351,9 +362,17 @@ export class MatterAccessoryCache {
    * accessory is still restored at the next start.
    */
   private keepPreviousEntry(entries: SerializedMatterAccessory[], uuid: string, displayName: string, error: unknown): void {
-    const previous = this.cachedAccessories.get(uuid)
+    let previous = this.cachedAccessories.get(uuid)
     if (previous) {
-      entries.push(previous)
+      // The entry of the last good save is used only if it can still be
+      // written. If a part of it was changed since (an object of it was
+      // handed out and changed), one bad entry would stop the whole save.
+      try {
+        JSON.stringify(previous)
+        entries.push(previous)
+      } catch {
+        previous = undefined
+      }
     }
     if (!this.unsavable.has(uuid)) {
       this.unsavable.add(uuid)
@@ -474,7 +493,11 @@ export class MatterAccessoryCache {
       firmwareRevision: accessory.firmwareRevision,
       hardwareRevision: accessory.hardwareRevision,
       softwareVersion: accessory.softwareVersion,
-      context: accessory.context,
+      // A copy, as it is at this save. By reference, the entry kept in memory
+      // was the plugin's own object: a value put in it later that can not be
+      // written (a bigint) spoiled the entry of the last good save as well,
+      // and from then on no accessory of the bridge was saved at all.
+      context: jsonCopy(accessory.context),
       clusters: structuredClone(accessory.clusters),
       handlerClusters: handlerClusterNames(accessory.handlers),
       parts: serializedParts,

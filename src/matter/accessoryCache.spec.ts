@@ -430,6 +430,53 @@ describe('matterAccessoryCache', () => {
       expect(cache.hasCached('old-uuid')).toBe(false)
     })
 
+    it('saves the others when neither an accessory nor its last saved entry can be written', async () => {
+      mockedReadFile.mockResolvedValue(JSON.stringify([
+        {
+          uuid: 'bad-uuid',
+          displayName: 'Bad',
+          plugin: 'homebridge-test',
+          platform: 'TestPlatform',
+          clusters: {
+            onOff: { onOff: false },
+          },
+        },
+      ]))
+      mockedMkdir.mockResolvedValue(undefined as any)
+      mockedWriteFile.mockResolvedValue(undefined)
+      mockedRename.mockResolvedValue(undefined)
+      const accessory = (uuid: string, context: Record<string, unknown>) => ({
+        _associatedPlugin: 'homebridge-test',
+        _associatedPlatform: 'TestPlatform',
+        UUID: uuid,
+        displayName: uuid,
+        deviceType: { name: 'OnOffLight', code: 256 } as any,
+        context,
+        clusters: {
+          onOff: { onOff: false },
+        },
+      }) as any as InternalMatterAccessory
+      const loaded = await cache.load()
+      // an object of the last saved entry was handed out, and changed since
+      ;(loaded.get('bad-uuid')!.clusters as any).onOff.counter = 10n
+
+      await cache.save(new Map([
+        [
+          'bad-uuid',
+          accessory('bad-uuid', { counter: 10n }),
+        ],
+        [
+          'good-uuid',
+          accessory('good-uuid', {}),
+        ],
+      ]))
+
+      const written = JSON.parse(mockedWriteFile.mock.calls[0][1] as string)
+      expect(written.map((entry: { uuid: string }) => entry.uuid)).toEqual(['good-uuid'])
+      expect(logErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Matter accessory bad-uuid (bad-uuid) can not be saved to the cache'))
+      expect(logErrorSpy).toHaveBeenCalledWith(expect.stringContaining('It is left out of the cache.'))
+    })
+
     it('should save accessories to cache', async () => {
       mockedMkdir.mockResolvedValue(undefined as any)
       mockedWriteFile.mockResolvedValue(undefined)

@@ -636,7 +636,8 @@ export abstract class BaseMatterManager {
       firmwareRevision: serialized.firmwareRevision,
       hardwareRevision: serialized.hardwareRevision,
       softwareVersion: serialized.softwareVersion,
-      context: serialized.context ?? {}, // Ensure non-optional context
+      // Ensure non-optional context. A copy, so the cached entry stays as it was saved when the plugin changes it
+      context: structuredClone(serialized.context ?? {}),
       clusters: serialized.clusters,
       parts: serialized.parts as any, // Part types not fully restorable from cache
       // Note: handlers and getState are not restored from cache - plugins must provide these

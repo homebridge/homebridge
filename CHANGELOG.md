@@ -21,6 +21,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - ci: do not publish a beta or latest release when lint failed and the tests were skipped
 - ci: take the npm version script at a fixed commit in the publish job
 - fix: keep homebridge running when a plugin throws as it starts, and keep the cached accessories of a plugin that failed
+- fix(matter): keep saving the accessory cache when a plugin puts a value that can not be written in a context that was saved before
 
 ### Homebridge Dependencies
 

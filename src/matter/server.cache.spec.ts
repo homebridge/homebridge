@@ -131,6 +131,30 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
     expect(entries.find(entry => entry.uuid === 'bigint-2')?.context).toEqual({ room: 'hall' })
   }, 30000)
 
+  it('keeps saving when a value that can not be written is put in a context that was saved before', async () => {
+    // the plugin keeps its context object, and adds to it as it runs
+    const context: Record<string, unknown> = { room: 'hall' }
+    const server = bridgeServer('cache-late-bridge', 5607)
+    await server.start()
+    await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('late-1', { context }),
+      light('late-2'),
+    ])
+    const internals = server as unknown as { accessoryCache: { save: (accessories: unknown) => Promise<void> }, accessories: unknown }
+    await internals.accessoryCache.save(internals.accessories)
+    expect(cachedUuids('cache-late-bridge')).toEqual(['late-1', 'late-2'])
+
+    context.counter = 10n
+    await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('late-3'),
+    ])
+    await server.stop()
+
+    const entries = cachedEntries('cache-late-bridge')
+    expect(entries.map(entry => entry.uuid).sort()).toEqual(['late-1', 'late-2', 'late-3'])
+    expect(entries.find(entry => entry.uuid === 'late-1')?.context).toEqual({ room: 'hall' })
+  }, 30000)
+
   describe('a cached accessory that can not be rebuilt at start', () => {
     const entry = (uuid: string, deviceTypeName: string): SerializedMatterAccessory => ({
       plugin: 'homebridge-test',
@@ -169,6 +193,25 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
 
       expect(cachedUuids('cache-rebuild-bridge')).toEqual(['rebuild-good', 'rebuild-new', 'rebuild-unknown'])
       expect(cachedEntries('cache-rebuild-bridge').find(cached => cached.uuid === 'rebuild-unknown')).toEqual(entry('rebuild-unknown', 'DeviceTypeFromTheFuture'))
+    }, 30000)
+
+    it('keeps its cache entry when the plugin puts a value that can not be written in the context it was given', async () => {
+      writeCache('cache-rebuild-context-bridge')
+      const server = bridgeServer('cache-rebuild-context-bridge', 5608)
+      await server.start()
+
+      // registered again with no context of its own: it is given the cached one
+      const again = light('rebuild-unknown', { context: undefined })
+      await server.registerPlatformAccessories('homebridge-test', 'Test', [again])
+      expect(again.context).toEqual({ token: 'kept' })
+      again.context!.counter = 10n
+      await server.registerPlatformAccessories('homebridge-test', 'Test', [
+        light('rebuild-new'),
+      ])
+      await server.stop()
+
+      expect(cachedUuids('cache-rebuild-context-bridge')).toEqual(['rebuild-good', 'rebuild-new', 'rebuild-unknown'])
+      expect(cachedEntries('cache-rebuild-context-bridge').find(cached => cached.uuid === 'rebuild-unknown')?.context).toEqual({ token: 'kept' })
     }, 30000)
 
     it('drops its cache entry when the accessory is unregistered', async () => {

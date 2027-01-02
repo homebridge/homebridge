@@ -66,7 +66,9 @@ const HEX_PAIR_RE = /.{1,2}/g
  * wrote into it for their own use.
  */
 function withoutInternalFlags(context: Record<string, unknown> | undefined): Record<string, unknown> {
-  const pluginContext = { ...context }
+  // A copy all the way down: the plugin changes its context as it likes, and
+  // the cached entry it came from must stay as it was saved.
+  const pluginContext = structuredClone(context ?? {})
   delete pluginContext._skipWindowCoveringBehavior
   return pluginContext
 }
