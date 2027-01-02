@@ -5,7 +5,6 @@
  */
 
 import type { Duration } from '@matter/main'
-import type { ColorControl } from '@matter/main/clusters'
 
 import type {
   ColorTemperatureState,
@@ -17,6 +16,7 @@ import type {
 import type { BehaviorRegistry } from './BehaviorRegistry.js'
 
 import { ColorControlServer } from '@matter/main/behaviors/color-control'
+import { ColorControl } from '@matter/main/clusters/color-control'
 
 import { registryOf } from './EndpointContext.js'
 import { lockStateForWrite } from './stateLock.js'
@@ -29,6 +29,36 @@ import { lockStateForWrite } from './stateLock.js'
 function tenthsOfSecond(transitionTime: Duration): number {
   return Math.round(transitionTime / 100)
 }
+
+/** The ranges of the colour values, as the Color Control cluster defines them. */
+const MAX_HUE = 254
+const MAX_ENHANCED_HUE = 65535
+const MAX_SATURATION = 254
+const MAX_XY = 65279
+
+/** A value kept within a range. */
+function within(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}
+
+/**
+ * The time a move at `rate` (units a second) takes to cover `distance`, in
+ * tenths of a second, as the plugin handlers get a transition time.
+ */
+function tenthsOfSecondAtRate(distance: number, rate: number): number {
+  return rate > 0
+    ? Math.round(Math.abs(distance) / rate * 10)
+    : 0
+}
+
+/** The colour values of the cluster state. Which ones there are depends on the features of the light. */
+type ColorValues = Partial<Record<'currentHue' | 'enhancedCurrentHue' | 'currentSaturation' | 'currentX' | 'currentY' | 'colorTemperatureMireds', number>>
+
+/**
+ * A handler to try for a step or move command, with the request it is given.
+ * The request is worked out only when the plugin has the handler.
+ */
+type TargetHandler = [handlerName: string, request: () => unknown]
 
 /**
  * Custom ColorControl Server that calls plugin handlers
@@ -85,6 +115,254 @@ export class HomebridgeColorControlServer extends ColorControlServer {
     }
     await registry.executeHandler(endpointId, 'colorControl', commandName, args)
     await lockStateForWrite(this)
+  }
+
+  /**
+   * Tell the plugin where a step or a move command ends.
+   *
+   * A plugin has handlers for the "move to" commands only. matter.js carries
+   * out a step (StepHue, StepSaturation, StepColor, StepColorTemperature) and
+   * a move with an end (MoveSaturation, MoveColorTemperature) on its own,
+   * without one of those: the colour changed in the Home app, and the plugin,
+   * and so the light itself, was never told. Each of these commands works out
+   * to one target, so the first handler of `handlers` the plugin has is called
+   * with it, as the level commands do with the move-to-level handler (see
+   * LevelControlBehavior). With none of them, matter.js carries on alone.
+   *
+   * MoveHue and MoveColor have no handler to go to: a hue that is moved goes
+   * round and round with no end, and x and y each move at a rate of their own.
+   */
+  private async runTargetHandler(handlers: TargetHandler[]): Promise<void> {
+    if (this.internalStep) {
+      return
+    }
+    const registry = registryOf(this.endpoint)
+    const endpointId = this.endpoint.id
+    for (const [handlerName, request] of handlers) {
+      if (registry.getHandler(endpointId, 'colorControl', handlerName)) {
+        await registry.executeHandler(endpointId, 'colorControl', handlerName, request())
+        await lockStateForWrite(this)
+        return
+      }
+    }
+  }
+
+  /** Copy the named colour values, as matter.js stored them, to the cache. */
+  private syncColorToCache(names: (keyof ColorValues)[]): void {
+    const values = this.state as ColorValues
+    const stateUpdate: ColorValues = {}
+    for (const name of names) {
+      if (values[name] !== undefined) {
+        stateUpdate[name] = values[name]
+      }
+    }
+    registryOf(this.endpoint).syncStateToCache(this.endpoint.id, 'colorControl', stateUpdate)
+  }
+
+  /**
+   * Called for the StepHue and EnhancedStepHue commands: the hue goes up or
+   * down by the step size, and round past the end of its range.
+   */
+  override async stepHueLogic(stepMode: ColorControl.StepMode, stepSize: number, transitionTime: Duration, isEnhancedHue = false): Promise<void> {
+    const values = this.state as ColorValues
+    const name = isEnhancedHue
+      ? 'enhancedCurrentHue'
+      : 'currentHue'
+    const current = values[name]
+    if (current !== undefined) {
+      const up = stepMode === ColorControl.StepMode.Up
+      const span = (isEnhancedHue ? MAX_ENHANCED_HUE : MAX_HUE) + 1
+      const targetHue = (((current + (up
+        ? stepSize
+        : -stepSize)) % span) + span) % span
+      const handlers: TargetHandler[] = [
+        [
+          'moveToHueLogic',
+          () => ({
+            targetHue,
+            direction: up
+              ? ColorControl.Direction.Up
+              : ColorControl.Direction.Down,
+            transitionTime: tenthsOfSecond(transitionTime),
+            isEnhancedHue,
+          }),
+        ],
+      ]
+      // The handler for hue and saturation together takes the normal hue only
+      if (!isEnhancedHue && values.currentSaturation !== undefined) {
+        handlers.push([
+          'moveToHueAndSaturationLogic',
+          () => ({
+            hue: targetHue,
+            saturation: values.currentSaturation,
+            transitionTime: tenthsOfSecond(transitionTime),
+          }),
+        ])
+      }
+      await this.runTargetHandler(handlers)
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.stepHueLogic(stepMode, stepSize, transitionTime, isEnhancedHue)
+    this.syncColorToCache([name])
+  }
+
+  /**
+   * Called for the StepSaturation command: the saturation goes up or down by
+   * the step size, and stops at the end of its range.
+   */
+  override async stepSaturationLogic(stepMode: ColorControl.StepMode, stepSize: number, transitionTime: Duration): Promise<void> {
+    const values = this.state as ColorValues
+    if (values.currentSaturation !== undefined) {
+      const direction = stepMode === ColorControl.StepMode.Up
+        ? 1
+        : -1
+      await this.runSaturationTargetHandler(
+        within(values.currentSaturation + stepSize * direction, 0, MAX_SATURATION),
+        tenthsOfSecond(transitionTime),
+      )
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.stepSaturationLogic(stepMode, stepSize, transitionTime)
+    this.syncColorToCache(['currentSaturation'])
+  }
+
+  /**
+   * Called for the MoveSaturation command: the saturation moves at a rate to
+   * the end of its range (a stop of the move goes to stopHueAndSaturationMovement).
+   */
+  override async moveSaturationLogic(moveMode: ColorControl.MoveMode, rate: number): Promise<void> {
+    const values = this.state as ColorValues
+    if (values.currentSaturation !== undefined) {
+      const targetSaturation = moveMode === ColorControl.MoveMode.Up
+        ? MAX_SATURATION
+        : 0
+      await this.runSaturationTargetHandler(
+        targetSaturation,
+        tenthsOfSecondAtRate(targetSaturation - values.currentSaturation, rate),
+      )
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.moveSaturationLogic(moveMode, rate)
+    this.syncColorToCache(['currentSaturation'])
+  }
+
+  /** Tell the plugin the saturation a step or move ends at: its saturation handler, or else the one for hue and saturation together. */
+  private async runSaturationTargetHandler(targetSaturation: number, transitionTime: number): Promise<void> {
+    const values = this.state as ColorValues
+    const handlers: TargetHandler[] = [
+      [
+        'moveToSaturationLogic',
+        () => ({ targetSaturation, transitionTime }),
+      ],
+    ]
+    if (values.currentHue !== undefined) {
+      handlers.push([
+        'moveToHueAndSaturationLogic',
+        () => ({ hue: values.currentHue, saturation: targetSaturation, transitionTime }),
+      ])
+    }
+    await this.runTargetHandler(handlers)
+  }
+
+  /**
+   * Called for the StepColor command: x and y each change by a step, and stop
+   * at the end of their range. A step of 0 leaves that one where it is.
+   */
+  override async stepColorLogic(stepX: number, stepY: number, transitionTime: Duration): Promise<void> {
+    const values = this.state as ColorValues
+    if (values.currentX !== undefined && values.currentY !== undefined) {
+      const targetX = within(values.currentX + stepX, 0, MAX_XY)
+      const targetY = within(values.currentY + stepY, 0, MAX_XY)
+      await this.runTargetHandler([
+        [
+          'moveToColorLogic',
+          () => ({
+            targetX,
+            targetY,
+            transitionTime: tenthsOfSecond(transitionTime),
+          }),
+        ],
+      ])
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.stepColorLogic(stepX, stepY, transitionTime)
+    this.syncColorToCache(['currentX', 'currentY'])
+  }
+
+  /**
+   * Called for the StepColorTemperature command: the color temperature goes up
+   * or down by the step size, and stops at the limits of the command.
+   */
+  override async stepColorTemperatureLogic(stepMode: ColorControl.StepMode, stepSize: number, transitionTime: Duration, colorTemperatureMinimumMireds: number, colorTemperatureMaximumMireds: number): Promise<void> {
+    const values = this.state as ColorValues
+    if (values.colorTemperatureMireds !== undefined) {
+      const direction = stepMode === ColorControl.StepMode.Up
+        ? 1
+        : -1
+      const colorTemperatureMireds = within(values.colorTemperatureMireds + stepSize * direction, colorTemperatureMinimumMireds, colorTemperatureMaximumMireds)
+      await this.runTargetHandler([
+        [
+          'moveToColorTemperatureLogic',
+          () => ({
+            colorTemperatureMireds,
+            transitionTime: tenthsOfSecond(transitionTime),
+          }),
+        ],
+      ])
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.stepColorTemperatureLogic(stepMode, stepSize, transitionTime, colorTemperatureMinimumMireds, colorTemperatureMaximumMireds)
+    this.syncColorToCache(['colorTemperatureMireds'])
+  }
+
+  /**
+   * Called for the MoveColorTemperature command: the color temperature moves
+   * at a rate to a limit of the command (a stop of the move goes to
+   * stopColorTemperatureMovement).
+   */
+  override async moveColorTemperatureLogic(moveMode: ColorControl.MoveMode, rate: number, colorTemperatureMinimumMireds: number, colorTemperatureMaximumMireds: number): Promise<void> {
+    const values = this.state as ColorValues
+    if (values.colorTemperatureMireds !== undefined) {
+      const colorTemperatureMireds = moveMode === ColorControl.MoveMode.Up
+        ? colorTemperatureMaximumMireds
+        : colorTemperatureMinimumMireds
+      const transitionTime = tenthsOfSecondAtRate(colorTemperatureMireds - values.colorTemperatureMireds, rate)
+      await this.runTargetHandler([
+        [
+          'moveToColorTemperatureLogic',
+          () => ({ colorTemperatureMireds, transitionTime }),
+        ],
+      ])
+    }
+
+    // Only reached if handler succeeded - update Matter state
+    await super.moveColorTemperatureLogic(moveMode, rate, colorTemperatureMinimumMireds, colorTemperatureMaximumMireds)
+    this.syncColorToCache(['colorTemperatureMireds'])
+  }
+
+  /**
+   * Called when a MoveHue, MoveSaturation or EnhancedMoveHue command stops the
+   * movement. matter.js also calls it as a step of stopAllColorMovement, which
+   * has told the plugin already.
+   */
+  override async stopHueAndSaturationMovement(): Promise<void> {
+    await this.runOptionalHandler(registryOf(this.endpoint), this.endpoint.id, 'stopAllColorMovement')
+
+    await super.stopHueAndSaturationMovement()
+  }
+
+  /**
+   * Called when a MoveColorTemperature command stops the movement.
+   */
+  override async stopColorTemperatureMovement(): Promise<void> {
+    await this.runOptionalHandler(registryOf(this.endpoint), this.endpoint.id, 'stopAllColorMovement')
+
+    await super.stopColorTemperatureMovement()
   }
 
   /**
@@ -286,8 +564,10 @@ export class HomebridgeColorControlServer extends ColorControlServer {
       'stopAllColorMovement',
     )
 
-    // Only reached if handler succeeded - update Matter state
-    await super.stopAllColorMovement()
+    // Only reached if handler succeeded - update Matter state. matter.js stops
+    // the hue and saturation through stopHueAndSaturationMovement, which must
+    // not call the plugin's stop handler a second time.
+    await this.asInternalStep(() => super.stopAllColorMovement())
   }
 
   /**

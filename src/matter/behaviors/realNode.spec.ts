@@ -1725,6 +1725,242 @@ describe('colorControl on a real node', () => {
     optionsOverride: {},
   }
 
+  describe('step and move commands', () => {
+    const options = { optionsMask: {}, optionsOverride: {} }
+    type Call = [handler: string, args: Record<string, unknown>]
+
+    /** A colour light whose named handlers record what they are given. */
+    async function recordingLight(names: string[], calls: Call[], fail?: string): Promise<Endpoint> {
+      const handlers: Record<string, (args: Record<string, unknown>) => Promise<void>> = {}
+      for (const name of names) {
+        handlers[name] = async (args) => {
+          calls.push([name, args])
+          if (name === fail) {
+            throw new Error('lamp offline')
+          }
+        }
+      }
+      const endpoint = await register({
+        deviceType: deviceTypes.ExtendedColorLight,
+        clusters: {
+          onOff: { onOff: true },
+          levelControl: { currentLevel: 100 },
+          colorControl: colorState,
+        },
+        handlers: { colorControl: handlers },
+      })
+      return endpoint
+    }
+
+    it('tells the colour temperature handler where a step ends', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls)
+
+      // 250 mireds, 60 up in 2 seconds
+      await invoke(endpoint, 'colorControl', 'stepColorTemperature', {
+        stepMode: 1,
+        stepSize: 60,
+        transitionTime: 20,
+        colorTemperatureMinimumMireds: 0,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      })
+      // and down past the coolest the lamp can do (147)
+      await invoke(endpoint, 'colorControl', 'stepColorTemperature', {
+        stepMode: 3,
+        stepSize: 500,
+        transitionTime: 0,
+        colorTemperatureMinimumMireds: 0,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      })
+
+      expect(calls).toEqual([
+        [
+          'moveToColorTemperatureLogic',
+          { colorTemperatureMireds: 310, transitionTime: 20 },
+        ],
+        [
+          'moveToColorTemperatureLogic',
+          { colorTemperatureMireds: 147, transitionTime: 0 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'colorControl').colorTemperatureMireds).toBe(147)
+      expect(stateManager.getAccessoryState('test-uuid', 'colorControl')).toMatchObject({ colorTemperatureMireds: 147 })
+    })
+
+    it('tells the hue and the saturation handler where a step ends', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls)
+      await invoke(endpoint, 'colorControl', 'moveToHueAndSaturation', hueAndSaturation)
+      calls.length = 0
+
+      // hue 100: 200 up goes round past 254 to 45
+      await invoke(endpoint, 'colorControl', 'stepHue', {
+        stepMode: 1,
+        stepSize: 200,
+        transitionTime: 10,
+        ...options,
+      })
+      // saturation 200: 80 up stops at 254
+      await invoke(endpoint, 'colorControl', 'stepSaturation', {
+        stepMode: 1,
+        stepSize: 80,
+        transitionTime: 0,
+        ...options,
+      })
+
+      expect(calls).toEqual([
+        [
+          'moveToHueLogic',
+          {
+            targetHue: 45,
+            direction: 2,
+            transitionTime: 10,
+            isEnhancedHue: false,
+          },
+        ],
+        [
+          'moveToSaturationLogic',
+          { targetSaturation: 254, transitionTime: 0 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'colorControl')).toMatchObject({ currentHue: 45, currentSaturation: 254 })
+      expect(stateManager.getAccessoryState('test-uuid', 'colorControl')).toMatchObject({ currentHue: 45, currentSaturation: 254 })
+    })
+
+    it('uses the hue and saturation handler for a step when the plugin has no handler for one of the two alone', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(['moveToHueAndSaturationLogic', 'moveToColorLogic', 'moveToColorTemperatureLogic'], calls)
+      await invoke(endpoint, 'colorControl', 'moveToHueAndSaturation', hueAndSaturation)
+      calls.length = 0
+
+      await invoke(endpoint, 'colorControl', 'stepHue', {
+        stepMode: 3,
+        stepSize: 30,
+        transitionTime: 0,
+        ...options,
+      })
+      await invoke(endpoint, 'colorControl', 'stepSaturation', {
+        stepMode: 3,
+        stepSize: 50,
+        transitionTime: 5,
+        ...options,
+      })
+
+      expect(calls).toEqual([
+        [
+          'moveToHueAndSaturationLogic',
+          { hue: 70, saturation: 200, transitionTime: 0 },
+        ],
+        [
+          'moveToHueAndSaturationLogic',
+          { hue: 70, saturation: 150, transitionTime: 5 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'colorControl')).toMatchObject({ currentHue: 70, currentSaturation: 150 })
+    })
+
+    it('tells the colour handler where a step of x and y ends', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls)
+      await invoke(endpoint, 'colorControl', 'moveToColor', {
+        colorX: 20000,
+        colorY: 30000,
+        transitionTime: 0,
+        ...options,
+      })
+      calls.length = 0
+
+      // a step of 0 leaves that axis where it is
+      await invoke(endpoint, 'colorControl', 'stepColor', {
+        stepX: 1500,
+        stepY: 0,
+        transitionTime: 30,
+        ...options,
+      })
+
+      expect(calls).toEqual([
+        [
+          'moveToColorLogic',
+          { targetX: 21500, targetY: 30000, transitionTime: 30 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'colorControl')).toMatchObject({ currentX: 21500, currentY: 30000 })
+    })
+
+    it('tells the handlers where a move of the saturation or the colour temperature ends, and how long it takes', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls)
+
+      // 250 mireds up to the warmest (454) at 20 a second: 10.2 seconds
+      await invoke(endpoint, 'colorControl', 'moveColorTemperature', {
+        moveMode: 1,
+        rate: 20,
+        colorTemperatureMinimumMireds: 0,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      })
+      await invoke(endpoint, 'colorControl', 'moveToHueAndSaturation', hueAndSaturation)
+      calls.length = 0
+      // saturation 200 down to 0 at 50 a second: 4 seconds
+      await invoke(endpoint, 'colorControl', 'moveSaturation', { moveMode: 3, rate: 50, ...options })
+
+      expect(calls).toEqual([
+        [
+          'moveToSaturationLogic',
+          { targetSaturation: 0, transitionTime: 40 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'colorControl').currentSaturation).toBe(0)
+      calls.length = 0
+
+      await invoke(endpoint, 'colorControl', 'moveColorTemperature', {
+        moveMode: 3,
+        rate: 10,
+        colorTemperatureMinimumMireds: 200,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      })
+      expect(calls.at(-1)?.[0]).toBe('moveToColorTemperatureLogic')
+      expect(calls.at(-1)?.[1].colorTemperatureMireds).toBe(200)
+      expect(stateOf(endpoint, 'colorControl').colorTemperatureMireds).toBe(200)
+    })
+
+    it('tells the stop handler when a move of the saturation or the colour temperature is stopped', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls)
+
+      await invoke(endpoint, 'colorControl', 'moveColorTemperature', {
+        moveMode: 0,
+        rate: 0,
+        colorTemperatureMinimumMireds: 0,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      })
+      await invoke(endpoint, 'colorControl', 'moveSaturation', { moveMode: 0, rate: 0, ...options })
+
+      expect(calls.map(([name]) => name)).toEqual(['stopAllColorMovement', 'stopAllColorMovement'])
+    })
+
+    it('leaves the colour as it was when the handler of a step fails', async () => {
+      const calls: Call[] = []
+      const endpoint = await recordingLight(all, calls, 'moveToColorTemperatureLogic')
+
+      const failure: Error = await invoke(endpoint, 'colorControl', 'stepColorTemperature', {
+        stepMode: 1,
+        stepSize: 60,
+        transitionTime: 0,
+        colorTemperatureMinimumMireds: 0,
+        colorTemperatureMaximumMireds: 0,
+        ...options,
+      }).then(() => new Error('done'), error => error)
+
+      expect(failure.message).toContain('lamp offline')
+      expect(stateOf(endpoint, 'colorControl').colorTemperatureMireds).toBe(250)
+    })
+  })
+
   it('calls the stop handler for the StopMoveStep command', async () => {
     const calls: string[] = []
     const endpoint = await colorLight(all, calls)
