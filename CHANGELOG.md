@@ -42,6 +42,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - perf: do not write the accessory cache again when a plugin saves with nothing new, and turn each accessory into json once per save
 - perf(matter): do not tell paired controllers that the bridge changed when the cached accessories come back at a restart
 - fix: do not wait for good at start for an npm that does not answer
+- perf(matter): write the cache and tell the ui once, not twice, for an on, off or toggle command
 
 ### Homebridge Dependencies
 

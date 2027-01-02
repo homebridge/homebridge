@@ -78,14 +78,10 @@ describe('homebridgeOnOffServer', () => {
       expect(mockRegistry.executeHandler).toHaveBeenCalledWith('test-endpoint-123', 'onOff', 'on')
     })
 
-    it('should sync onOff:true to cache', async () => {
+    it('leaves the cache to the change listener, so it is not written twice', async () => {
       await behavior.on()
 
-      expect(mockRegistry.syncStateToCache).toHaveBeenCalledWith(
-        'test-endpoint-123',
-        'onOff',
-        { onOff: true },
-      )
+      expect(mockRegistry.syncStateToCache).not.toHaveBeenCalled()
     })
 
     it('should propagate handler execution errors', async () => {
@@ -116,14 +112,10 @@ describe('homebridgeOnOffServer', () => {
       expect(mockRegistry.executeHandler).toHaveBeenCalledWith('test-endpoint-123', 'onOff', 'off')
     })
 
-    it('should sync onOff:false to cache', async () => {
+    it('leaves the cache to the change listener, so it is not written twice', async () => {
       await behavior.off()
 
-      expect(mockRegistry.syncStateToCache).toHaveBeenCalledWith(
-        'test-endpoint-123',
-        'onOff',
-        { onOff: false },
-      )
+      expect(mockRegistry.syncStateToCache).not.toHaveBeenCalled()
     })
 
     it('should propagate handler execution errors', async () => {
@@ -154,41 +146,17 @@ describe('homebridgeOnOffServer', () => {
       expect(mockRegistry.executeHandler).toHaveBeenCalledWith('test-endpoint-123', 'onOff', 'toggle')
     })
 
-    it('should sync toggled state (false -> true) to cache', async () => {
-      mockState.onOff = false
+    it.each([
+      { from: false, to: true },
+      { from: true, to: false },
+      { from: undefined, to: true },
+    ])('changes the state from $from to $to, and leaves the cache to the change listener', async ({ from, to }) => {
+      mockState.onOff = from as any
 
       await behavior.toggle()
 
-      expect(mockRegistry.syncStateToCache).toHaveBeenCalledWith(
-        'test-endpoint-123',
-        'onOff',
-        { onOff: true },
-      )
-    })
-
-    it('should sync toggled state (true -> false) to cache', async () => {
-      mockState.onOff = true
-
-      await behavior.toggle()
-
-      expect(mockRegistry.syncStateToCache).toHaveBeenCalledWith(
-        'test-endpoint-123',
-        'onOff',
-        { onOff: false },
-      )
-    })
-
-    it('should handle undefined initial state', async () => {
-      mockState.onOff = undefined as any
-
-      await behavior.toggle()
-
-      // undefined -> true (! undefined = true)
-      expect(mockRegistry.syncStateToCache).toHaveBeenCalledWith(
-        'test-endpoint-123',
-        'onOff',
-        { onOff: true },
-      )
+      expect(mockState.onOff).toBe(to)
+      expect(mockRegistry.syncStateToCache).not.toHaveBeenCalled()
     })
 
     it('should propagate handler execution errors', async () => {

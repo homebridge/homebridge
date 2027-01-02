@@ -58,10 +58,10 @@ export class HomebridgeOnOffServer extends OnOffServer {
     }
 
     // Only reached if handler succeeded - update Matter state
+    // The cache and the UI are told by the change listener set up in
+    // initialize(), once the change is made. Telling them here as well wrote
+    // the cache and notified the UI twice for each command.
     await super.on()
-
-    // Sync state to cache
-    registry.syncStateToCache(endpointId, 'onOff', { onOff: true })
   }
 
   /**
@@ -78,10 +78,10 @@ export class HomebridgeOnOffServer extends OnOffServer {
     }
 
     // Only reached if handler succeeded - update Matter state
+    // The cache and the UI are told by the change listener set up in
+    // initialize(), once the change is made. Telling them here as well wrote
+    // the cache and notified the UI twice for each command.
     await super.off()
-
-    // Sync state to cache
-    registry.syncStateToCache(endpointId, 'onOff', { onOff: false })
   }
 
   /**
@@ -93,7 +93,7 @@ export class HomebridgeOnOffServer extends OnOffServer {
 
     // A toggle handler is optional. matter.js's toggle() calls on() or off(),
     // which are the overrides above, so with no toggle handler the plugin's on
-    // or off handler does the work (and syncs the cache).
+    // or off handler does the work.
     if (!registry.getHandler(endpointId, 'onOff', 'toggle')) {
       return super.toggle()
     }
@@ -106,13 +106,11 @@ export class HomebridgeOnOffServer extends OnOffServer {
     // super.toggle(): it would come back through the on() / off() overrides
     // and call the plugin a second time. super.on() and super.off() are
     // matter.js's own, and keep its extra work (timed on, scene control).
+    // The change listener set up in initialize() tells the cache and the UI.
     if (this.state.onOff) {
       await super.off()
     } else {
       await super.on()
     }
-
-    // Sync state to cache
-    registry.syncStateToCache(endpointId, 'onOff', { onOff: this.state.onOff })
   }
 }

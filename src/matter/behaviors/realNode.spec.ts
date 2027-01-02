@@ -171,6 +171,53 @@ describe('onOff on a real node', () => {
     expect(stateOf(endpoint, 'onOff').onOff).toBe(false)
   })
 
+  it('writes the cache and tells the UI once for each command that changes the state', async () => {
+    const endpoint = await register({
+      deviceType: deviceTypes.OnOffLight,
+      clusters: {
+        onOff: { onOff: false },
+      },
+      handlers: {
+        onOff: {
+          on: async () => {},
+          off: async () => {},
+          toggle: async () => {},
+        },
+      },
+    })
+    const synced = vi.spyOn(deps.behaviorRegistry, 'syncStateToCache')
+    const cached = () => accessories.get('test-uuid')!.clusters!.onOff
+
+    for (const [command, onOff] of [
+      ['on', true],
+      ['off', false],
+      ['toggle', true],
+      ['toggle', false],
+    ] as const) {
+      synced.mockClear()
+
+      await invoke(endpoint, 'onOff', command)
+
+      await settled(() => {
+        expect(synced.mock.calls).toEqual([
+          [
+            endpoint.id,
+            'onOff',
+            { onOff },
+          ],
+        ])
+        expect(cached()).toMatchObject({ onOff })
+      })
+    }
+
+    // a command that changes nothing: the cache is right as it is
+    synced.mockClear()
+    await invoke(endpoint, 'onOff', 'off')
+    await settle()
+    expect(synced).not.toHaveBeenCalled()
+    expect(cached()).toMatchObject({ onOff: false })
+  })
+
   it('runs Toggle through the on handler when the plugin has no toggle handler', async () => {
     const calls: string[] = []
     const endpoint = await register({
