@@ -29,6 +29,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - perf: do not load the matter server when a plugin imports a value from homebridge
 - ci: give the release jobs read-only access to the repository, and take the actions of the publish job at a fixed commit
 - test: do not fail the real node tests on a slow machine, and cover the teardown, forced exit and failed start of the cli
+- fix: keep an accessory in homekit when a plugin gives a new object for it in updatePlatformAccessories
 
 ### Homebridge Dependencies
 

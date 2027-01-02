@@ -466,6 +466,71 @@ describe('updatePlatformAccessories on the real bridge', () => {
 
     expect(savedNames()).toEqual(['Lamp'])
   })
+
+  describe('with a new object for an accessory that is registered', () => {
+    /** A second object with the UUID of the first, as a plugin makes to rebuild an accessory. */
+    function rebuilt(first: PlatformAccessory, name: string): PlatformAccessory {
+      const second = new PlatformAccessory(name, first.UUID)
+      second.addService(Service.Outlet, name)
+      return second
+    }
+    const saved = () => savedCache() as unknown as { displayName: string, plugin: string, platform: string }[]
+
+    it('puts the new object on the bridge in place of the old one, under the same plugin and platform', () => {
+      const lamp = accessory('Lamp')
+      const fan = accessory('Fan')
+      api.registerPlatformAccessories(PLUGIN, PLATFORM, [lamp, fan])
+      const again = rebuilt(lamp, 'Lamp again')
+
+      api.updatePlatformAccessories([again])
+
+      expect(cached()).toEqual(['Lamp again', 'Fan'])
+      // HomeKit is given the object the plugin works with from now on
+      expect(service.bridge.bridgedAccessories).toContain(again._associatedHAPAccessory)
+      expect(service.bridge.bridgedAccessories).not.toContain(lamp._associatedHAPAccessory)
+      expect(service.bridge.bridgedAccessories).toHaveLength(2)
+      // and it is still the accessory of this plugin at the next start
+      expect(saved()).toEqual([
+        expect.objectContaining({ displayName: 'Lamp again', plugin: PLUGIN, platform: PLATFORM }),
+        expect.objectContaining({ displayName: 'Fan', plugin: PLUGIN, platform: PLATFORM }),
+      ])
+    })
+
+    it('puts the new object on the bridge when the plugin makes it as the cached accessory is restored', () => {
+      const lamp = accessory('Lamp')
+      const fan = accessory('Fan')
+      cache(lamp, fan)
+      let again: PlatformAccessory | undefined
+      configureAccessory.mockImplementation((configured: PlatformAccessory) => {
+        if (configured === lamp) {
+          again = rebuilt(lamp, 'Lamp again')
+          api.updatePlatformAccessories([again])
+        }
+      })
+
+      service.restoreCachedPlatformAccessories()
+
+      expect(cached()).toEqual(['Lamp again', 'Fan'])
+      expect(bridged()).toEqual(['Lamp again', 'Fan'])
+      expect(service.bridge.bridgedAccessories).toContain(again!._associatedHAPAccessory)
+      expect(saved()[0]).toMatchObject({ displayName: 'Lamp again', plugin: PLUGIN, platform: PLATFORM })
+    })
+
+    it('keeps the old object when the bridge does not take the new one', () => {
+      const lamp = accessory('Lamp')
+      api.registerPlatformAccessories(PLUGIN, PLATFORM, [lamp])
+      const again = rebuilt(lamp, 'Lamp again')
+      const add = vi.spyOn(service.bridge, 'addBridgedAccessory').mockImplementationOnce(() => {
+        throw new Error('refused')
+      })
+
+      api.updatePlatformAccessories([again])
+
+      expect(add).toHaveBeenCalledTimes(2)
+      expect(cached()).toEqual(['Lamp'])
+      expect(service.bridge.bridgedAccessories).toEqual([lamp._associatedHAPAccessory])
+    })
+  })
 })
 
 describe('saving the cached accessories', () => {

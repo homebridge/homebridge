@@ -672,7 +672,10 @@ export class BridgeService {
     const accessoriesToRestore = [...this.cachedPlatformAccessories]
     const orphanedAccessories = new Set<PlatformAccessory>()
 
-    for (const accessory of accessoriesToRestore) {
+    for (const cachedAccessory of accessoriesToRestore) {
+      // The object that goes on the bridge: the cached one, unless the plugin
+      // gives a new object for it while it is configured (see below).
+      let accessory = cachedAccessory
       // Skip accessories the plugin unregistered from an earlier configureAccessory()
       // call in this same loop — they are already off the bridge and out of the cache.
       if (!this.cachedPlatformAccessories.includes(accessory)) {
@@ -750,8 +753,15 @@ export class BridgeService {
 
         // The plugin may have unregistered this very accessory while it was
         // being configured: it is out of the cache then, and must stay off the bridge.
+        // Or it gave a new object for it (updatePlatformAccessories() with an
+        // object of the same UUID): the cache holds that one now, and it goes
+        // on the bridge. Left out, the accessory dropped out of HomeKit.
         if (!this.cachedPlatformAccessories.includes(accessory)) {
-          continue
+          const replacement = this.cachedPlatformAccessories.find(cached => cached.UUID === cachedAccessory.UUID)
+          if (!replacement) {
+            continue
+          }
+          accessory = replacement
         }
       }
 
@@ -979,11 +989,26 @@ export class BridgeService {
     for (const accessory of accessories) {
       updated.set(accessory.UUID, accessory)
     }
+    let bridgeChanged = false
     this.cachedPlatformAccessories = this.cachedPlatformAccessories.map((cached) => {
       const replacement = updated.get(cached.UUID)
       updated.delete(cached.UUID)
-      return replacement ?? cached
+      if (!replacement || replacement === cached) {
+        return cached
+      }
+      // A new object for the accessory (a plugin builds one to start an
+      // accessory afresh). The bridge must hold it too, not only the cache.
+      const outcome = this.replaceAccessoryObject(cached, replacement)
+      bridgeChanged ||= outcome === 'on bridge'
+      return outcome === 'refused'
+        ? cached
+        : replacement
     })
+    if (bridgeChanged) {
+      // The objects were changed over with the update of the configuration
+      // put off; adding an empty list sends that one update.
+      this.bridge.addBridgedAccessories([])
+    }
     for (const accessory of updated.values()) {
       log.warn(
         'Ignoring an update for the accessory \'%s\' (UUID: %s), which is not registered as a platform accessory on this bridge.',
@@ -994,6 +1019,59 @@ export class BridgeService {
 
     // Update persisted accessories
     this.requestCacheSave()
+  }
+
+  /**
+   * Take a new object for an accessory that is in the cache, in place of the
+   * object that is there (both have the same UUID).
+   *
+   * The cache took the new object before, and the bridge kept the old one:
+   * HomeKit went on showing an accessory the plugin no longer worked with, and
+   * nothing the plugin did to the new object reached it. The new object also
+   * has no plugin and platform of its own (those are set at registration), so
+   * it was saved as an accessory of no plugin and removed at the next start.
+   *
+   * @returns 'on bridge' when the bridge now holds the new object, 'cache only' when the old one
+   * was not on the bridge (an accessory that is still being restored), 'refused' when the
+   * bridge did not take the new object, and the old one stays
+   */
+  private replaceAccessoryObject(cached: PlatformAccessory, replacement: PlatformAccessory): 'on bridge' | 'cache only' | 'refused' {
+    const oldAccessory = cached._associatedHAPAccessory
+    const newAccessory = replacement._associatedHAPAccessory
+    const onBridge = oldAccessory !== newAccessory && this.bridge.bridgedAccessories.includes(oldAccessory)
+
+    if (onBridge) {
+      this.bridge.removeBridgedAccessory(oldAccessory, true)
+      try {
+        this.bridge.addBridgedAccessory(newAccessory, true)
+      } catch (error: unknown) {
+        // back as it was: the accessory must not drop out of HomeKit
+        this.bridge.addBridgedAccessory(oldAccessory, true)
+        log.error(
+          '%s The new object for the accessory \'%s\' could not be added to the bridge \'%s\', so the accessory stays as it was: %s',
+          cached._associatedPlugin
+            ? getLogPrefix(cached._associatedPlugin)
+            : '',
+          cached.displayName,
+          this.bridge.displayName,
+          errorMessage(error),
+        )
+        return 'refused'
+      }
+    }
+
+    // It stays the accessory of the plugin and platform that registered it
+    replacement._associatedPlugin ??= cached._associatedPlugin
+    replacement._associatedPlatform ??= cached._associatedPlatform
+    const plugin = replacement._associatedPlugin
+      ? this.pluginManager.getPlugin(replacement._associatedPlugin)
+      : undefined
+    if (plugin && oldAccessory !== newAccessory) {
+      this.watchCharacteristicWarnings(plugin, newAccessory)
+    }
+    return onBridge
+      ? 'on bridge'
+      : 'cache only'
   }
 
   handleUnregisterPlatformAccessories(accessories: PlatformAccessory[]): void {
