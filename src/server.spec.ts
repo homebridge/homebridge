@@ -1,7 +1,7 @@
 import type { MockInstance } from 'vitest'
 
-import path, { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { format } from 'node:util'
 
 import { AccessoryEventTypes, HAPStorage } from '@homebridge/hap-nodejs'
@@ -15,11 +15,11 @@ import { PluginManager } from './pluginManager.js'
 import { Server } from './server.js'
 import { User } from './user.js'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
 describe('server', () => {
-  const homebridgeStorageFolder = path.resolve(__dirname, '../mock')
+  // A folder of its own for each run, outside the repository. It was one
+  // fixed folder in the checkout: two runs at the same time (two terminals,
+  // an editor that runs the tests as well) wrote and removed each other's files.
+  const homebridgeStorageFolder = fs.mkdtempSync(path.join(tmpdir(), 'hb-server-'))
   const configPath = path.resolve(homebridgeStorageFolder, 'config.json')
   let consoleErrorSpy: MockInstance
   let consoleLogSpy: MockInstance

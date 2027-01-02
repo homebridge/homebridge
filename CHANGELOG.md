@@ -52,6 +52,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): send state changes of the main bridge to the ui when it asked for them while homebridge was starting
 - fix: start homebridge when one of the folders it searches for plugins can not be read
 - fix: do not mark a child bridge as down when a message to it could not be sent
+- test: fail the coverage run below a minimum level, give the server tests a folder of their own, and do not rely on a wait that was too short or on a port no other test takes
 
 ### Homebridge Dependencies
 

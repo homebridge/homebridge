@@ -820,9 +820,13 @@ describe('matterServer storage on real matter.js nodes', () => {
     }
     await second.start().catch(() => {})
     await stopping
-    // longer than the cache's save delay
-    await new Promise(resolve => setTimeout(resolve, 1500))
 
+    // Nothing is left for the timer of the cache, which writes two seconds
+    // after a change: a save that fired now would write the list the stop has
+    // emptied. (A wait here would have to be longer than those two seconds.)
+    const cache = (second as unknown as { accessoryCache: { hasPendingSave: () => boolean } | null }).accessoryCache
+    expect(cache).not.toBeNull()
+    expect(cache!.hasPendingSave()).toBe(false)
     expect(cachedUuids()).toEqual(['a', 'b', 'c'])
   }, 30000)
 

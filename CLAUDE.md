@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run dev` — `DEBUG=* ./bin/homebridge.js -D -P example-plugins/` (expects an `example-plugins/` checkout next to plugins under test).
 - `npm run lint` / `npm run lint:fix` — ESLint via `@antfu/eslint-config` (flat config in `eslint.config.js`). The CI build runs lint; do not bypass.
 - `npm run typecheck` — `tsc -p tsconfig.typecheck.json`. Type-checks `src/` **including the `*.spec.ts` files** (the build leaves them out), without writing anything.
-- `npm run test` — `vitest run`. The `pretest` script runs `npm run typecheck` first, so a type error in a spec file fails `npm run test` (and CI). `npm run test-coverage` adds `--coverage`. Vitest config: `pool: 'threads'`, `testTimeout: 10000`, coverage scoped to `src/**`.
+- `npm run test` — `vitest run`. The `pretest` script runs `npm run typecheck` first, so a type error in a spec file fails `npm run test` (and CI). `npm run test-coverage` adds `--coverage`, and fails below the minimum levels in `vitest.config.js` (90% of statements and lines, 85% of branches, 88% of functions). Vitest config: `pool: 'threads'`, `testTimeout: 10000`, coverage scoped to `src/**`.
 - Run a single test file: `npx vitest run src/server.spec.ts`. Filter by name: `npx vitest run -t "registers plugin"`.
 - `npm run docs` / `npm run lint-docs` — TypeDoc. `lint-docs` treats warnings as errors.
 - `npm run check` — `npm install && npm outdated`.

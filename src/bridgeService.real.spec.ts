@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { format } from 'node:util'
 
 import { AccessoryEventTypes, Bridge, Characteristic, CharacteristicWarningType, Service, uuid } from '@homebridge/hap-nodejs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -916,14 +917,22 @@ describe('the port of the bridge', () => {
   })
 
   it('gives no error when it is free, or when none is set', async () => {
-    const { port, close } = await holdPort()
-    await close()
     const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+    const logged = () => errors.mock.calls.map(call => format(...call))
 
-    await serviceOnPort(port).checkBridgePort()
+    // The test files run at the same time, and another one can take the port
+    // in the moment after it is let go here. Then one more port is tried: a
+    // check that is wrong about free ports fails for every one of them.
+    await vi.waitFor(async () => {
+      errors.mockClear()
+      const { port, close } = await holdPort()
+      await close()
+      await serviceOnPort(port).checkBridgePort()
+      expect(logged()).toEqual([])
+    }, { timeout: 5000, interval: 50 })
+
     await service.checkBridgePort()
-
-    expect(errors).not.toHaveBeenCalled()
+    expect(logged()).toEqual([])
   })
 })
 
