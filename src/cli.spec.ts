@@ -5,14 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // We intercept Server construction so cli() doesn't actually start a Homebridge
 // instance — only the signal-handler wiring is under test.
 const serverOptions: unknown[] = []
+// The servers cli() made, and how the start of the next one ends (set by a test).
+const servers: Array<{ start: ReturnType<typeof vi.fn>, teardown: ReturnType<typeof vi.fn> }> = []
+let startOfNextServer: () => Promise<void> = async () => {}
 
 vi.mock('./server.js', () => ({
   Server: class FakeServer {
     constructor(options: unknown) {
       serverOptions.push(options)
+      servers.push(this)
     }
 
-    start = vi.fn().mockResolvedValue(undefined)
+    start = vi.fn(() => startOfNextServer())
     teardown = vi.fn().mockResolvedValue(undefined)
   },
 }))
@@ -81,6 +85,7 @@ describe('cli', () => {
     setTimeoutSpy.mockRestore()
     killSpy.mockRestore()
     process.exitCode = undefined
+    startOfNextServer = async () => {}
   })
 
   it('schedules a 5s force-exit fallback and unref()s it on signal', async () => {
@@ -324,6 +329,69 @@ describe('cli', () => {
     })
   })
 
+  describe('a stop by signal', () => {
+    it('tears the server down, once', async () => {
+      const { default: cli } = await import('./cli.js')
+      cli()
+      const server = servers.at(-1)!
+
+      signalHandlers.SIGTERM('SIGTERM', 15)
+      signalHandlers.SIGINT('SIGINT', 2)
+
+      expect(server.teardown).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      { signal: 'SIGTERM', number: 15, exitCode: 143 },
+      { signal: 'SIGINT', number: 2, exitCode: 130 },
+    ])('ends the process with exit code $exitCode when the teardown after $signal takes more than 5 seconds', async ({ signal, number, exitCode }) => {
+      const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never)
+      const { default: cli } = await import('./cli.js')
+      cli()
+
+      signalHandlers[signal](signal, number)
+      expect(exit).not.toHaveBeenCalled()
+      // what the timer does when the 5 seconds are over
+      const [forceExit] = setTimeoutSpy.mock.calls.find(([, ms]: any[]) => ms === 5000)
+      forceExit()
+
+      expect(exit).toHaveBeenCalledExactlyOnceWith(exitCode)
+      exit.mockRestore()
+    })
+  })
+
+  describe('a server that fails to start', () => {
+    it('is a fatal error: it is logged, the exit code is 1 and the shutdown starts', async () => {
+      const { Logger } = await import('./logger.js')
+      vi.mocked(Logger.internal.error).mockClear()
+      startOfNextServer = async () => {
+        throw new Error('the port is in use')
+      }
+      const { default: cli } = await import('./cli.js')
+
+      cli()
+      await vi.waitFor(() => expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM'))
+
+      expect(vi.mocked(Logger.internal.error).mock.calls.flat().join('\n')).toContain('Error: the port is in use')
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('does not ask for a second shutdown when the start fails while Homebridge is stopping', async () => {
+      let failStart: (error: Error) => void = () => {}
+      startOfNextServer = () => new Promise<void>((_resolve, reject) => {
+        failStart = reject
+      })
+      const { default: cli } = await import('./cli.js')
+      cli()
+
+      signalHandlers.SIGTERM('SIGTERM', 15)
+      failStart(new Error('stopped while starting'))
+      await vi.waitFor(() => expect(process.exitCode).toBe(1))
+
+      expect(killSpy).not.toHaveBeenCalled()
+    })
+  })
+
   describe('a fatal error', () => {
     async function logged(): Promise<string> {
       const { Logger } = await import('./logger.js')
@@ -373,6 +441,16 @@ describe('cli', () => {
       uncaughtException(new Error('plugin bug'))
 
       expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM')
+    })
+
+    it('asks for the shutdown once when a second error follows the first', () => {
+      uncaughtException(new Error('plugin bug'))
+      // the SIGTERM the first error sent arrives
+      signalHandlers.SIGTERM('SIGTERM', 15)
+      uncaughtException(new Error('a second bug, during the teardown'))
+
+      expect(killSpy).toHaveBeenCalledOnce()
+      expect(process.exitCode).toBe(1)
     })
   })
 })

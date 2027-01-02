@@ -116,6 +116,20 @@ function settle(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 30))
 }
 
+/**
+ * Wait for the reactions to a change, and check what they did.
+ *
+ * A fixed wait alone fails now and then on a slow machine: the check comes before the reaction is
+ * done. So the checks are tried until they hold. After that comes the fixed wait, and the checks
+ * run once more: a reaction that does something it should not (calls a handler a second time)
+ * does so after the first checks hold, and must still be caught.
+ */
+async function settled(checks: () => void): Promise<void> {
+  await vi.waitFor(checks, { timeout: 5000, interval: 5 })
+  await settle()
+  checks()
+}
+
 /** Write attributes straight to the endpoint, which is what a controller's write comes down to. */
 function write(endpoint: Endpoint, patch: Record<string, Record<string, unknown>>): Promise<void> {
   return endpoint.set(patch as never)
@@ -552,11 +566,11 @@ describe('levelControl on a real node', () => {
     const { endpoint, calls } = await poweredLight(onOff, 'moveToLevelWithOnOff')
 
     await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
-    await settle()
-
-    expect(calls).toEqual([`level ${level}`])
-    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
-    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(level)
+    await settled(() => {
+      expect(calls).toEqual([`level ${level}`])
+      expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+      expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(level)
+    })
   })
 
   it.each([
@@ -578,10 +592,10 @@ describe('levelControl on a real node', () => {
     const { endpoint, calls } = await poweredLight(onOff, 'moveToLevel')
 
     await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options })
-    await settle()
-
-    expect(calls).toEqual([`level ${level}`, call])
-    expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+    await settled(() => {
+      expect(calls).toEqual([`level ${level}`, call])
+      expect(stateOf(endpoint, 'onOff').onOff).toBe(turnsOn)
+    })
   })
 
   it('still calls the on handler for an On command after a with-on/off level command', async () => {
@@ -589,9 +603,9 @@ describe('levelControl on a real node', () => {
     await invoke(endpoint, 'levelControl', 'moveToLevelWithOnOff', { level: 1, transitionTime: 0, ...options })
 
     await invoke(endpoint, 'onOff', 'on', {})
-    await settle()
-
-    expect(calls).toEqual(['level 1', 'on'])
+    await settled(() => {
+      expect(calls).toEqual(['level 1', 'on'])
+    })
   })
 
   it.each(['step', 'stepWithOnOff'])('does not tell the plugin about a %s of size 0, which matter.js refuses', async (command) => {
@@ -693,10 +707,10 @@ describe('an identify that ends early, on a real node', () => {
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
 
     await invoke(endpoint, 'identify', 'triggerEffect', { effectIdentifier, effectVariant: 0 })
-    await settle()
-
-    expect(times).toEqual([10, 0])
-    expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+    await settled(() => {
+      expect(times).toEqual([10, 0])
+      expect(stateOf(endpoint, 'identify').identifyTime).toBe(0)
+    })
   })
 
   it('tells the plugin once when a controller stops the identify itself', async () => {
@@ -704,9 +718,9 @@ describe('an identify that ends early, on a real node', () => {
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
 
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 0 })
-    await settle()
-
-    expect(times).toEqual([10, 0])
+    await settled(() => {
+      expect(times).toEqual([10, 0])
+    })
   })
 
   it('does not tell the plugin when the identify runs its course', async () => {
@@ -724,9 +738,9 @@ describe('an identify that ends early, on a real node', () => {
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 10 })
 
     await endpoint.close()
-    await settle()
-
-    expect(times).toEqual([10])
+    await settled(() => {
+      expect(times).toEqual([10])
+    })
   })
 })
 
@@ -988,10 +1002,10 @@ describe('attribute-change handlers on a real node', () => {
     const endpoint = await fan(calls)
 
     await stateManager.updateAccessoryState('test-uuid', 'fanControl', { fanMode: 3, percentSetting: 100, percentCurrent: 100 })
-    await settle()
-
-    expect(calls).toEqual([])
-    expect(stateOf(endpoint, 'fanControl')).toMatchObject({ fanMode: 3, percentSetting: 100 })
+    await settled(() => {
+      expect(calls).toEqual([])
+      expect(stateOf(endpoint, 'fanControl')).toMatchObject({ fanMode: 3, percentSetting: 100 })
+    })
   })
 
   it('does not call the thermostat handlers for the state a plugin reports', async () => {
@@ -999,10 +1013,10 @@ describe('attribute-change handlers on a real node', () => {
     const endpoint = await thermostat(calls)
 
     await stateManager.updateAccessoryState('test-uuid', 'thermostat', { systemMode: 4, occupiedHeatingSetpoint: 2150, occupiedCoolingSetpoint: 2500 })
-    await settle()
-
-    expect(calls).toEqual([])
-    expect(stateOf(endpoint, 'thermostat')).toMatchObject({ systemMode: 4, occupiedHeatingSetpoint: 2150, occupiedCoolingSetpoint: 2500 })
+    await settled(() => {
+      expect(calls).toEqual([])
+      expect(stateOf(endpoint, 'thermostat')).toMatchObject({ systemMode: 4, occupiedHeatingSetpoint: 2150, occupiedCoolingSetpoint: 2500 })
+    })
   })
 
   it('calls the handlers for a change the homebridge ui asks for', async () => {
@@ -1010,11 +1024,11 @@ describe('attribute-change handlers on a real node', () => {
     await fan(calls)
 
     await stateManager.updateAccessoryState('test-uuid', 'fanControl', { fanMode: 3 }, undefined, { callHandlers: true })
-    await settle()
-
-    expect(calls).toEqual([
-      { fanMode: 3, oldFanMode: 0 },
-    ])
+    await settled(() => {
+      expect(calls).toEqual([
+        { fanMode: 3, oldFanMode: 0 },
+      ])
+    })
   })
 
   it('calls the handlers for a change a controller writes', async () => {
@@ -1024,11 +1038,11 @@ describe('attribute-change handlers on a real node', () => {
     await write(endpoint, {
       thermostat: { occupiedHeatingSetpoint: 2100 },
     })
-    await settle()
-
-    expect(calls).toEqual([
-      { occupiedHeatingSetpoint: 2100, oldOccupiedHeatingSetpoint: 2000 },
-    ])
+    await settled(() => {
+      expect(calls).toEqual([
+        { occupiedHeatingSetpoint: 2100, oldOccupiedHeatingSetpoint: 2000 },
+      ])
+    })
   })
 
   it('calls the handler again when a controller asks for the value a plugin reported earlier', async () => {
@@ -1044,12 +1058,12 @@ describe('attribute-change handlers on a real node', () => {
     await write(endpoint, {
       fanControl: { fanMode: 3 },
     })
-    await settle()
-
-    expect(calls).toEqual([
-      { fanMode: 0, oldFanMode: 3 },
-      { fanMode: 3, oldFanMode: 0 },
-    ])
+    await settled(() => {
+      expect(calls).toEqual([
+        { fanMode: 0, oldFanMode: 3 },
+        { fanMode: 3, oldFanMode: 0 },
+      ])
+    })
   })
 
   it('does not hold a report back for the next request when the reported value is the current one', async () => {
@@ -1065,12 +1079,12 @@ describe('attribute-change handlers on a real node', () => {
     await write(endpoint, {
       fanControl: { fanMode: 0 },
     })
-    await settle()
-
-    expect(calls).toEqual([
-      { fanMode: 3, oldFanMode: 0 },
-      { fanMode: 0, oldFanMode: 3 },
-    ])
+    await settled(() => {
+      expect(calls).toEqual([
+        { fanMode: 3, oldFanMode: 0 },
+        { fanMode: 0, oldFanMode: 3 },
+      ])
+    })
   })
 })
 
@@ -1114,13 +1128,13 @@ describe('an attribute-change handler that fails, on a real node', () => {
     await write(endpoint, {
       fanControl: { fanMode: 3 },
     })
-    await settle()
-
-    expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
-    // called for the request only, not again for the write back
-    expect(calls).toEqual([
-      { fanMode: 3, oldFanMode: 0 },
-    ])
+    await settled(() => {
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
+      // called for the request only, not again for the write back
+      expect(calls).toEqual([
+        { fanMode: 3, oldFanMode: 0 },
+      ])
+    })
   })
 
   it('puts the fan speed back', async () => {
@@ -1145,10 +1159,10 @@ describe('an attribute-change handler that fails, on a real node', () => {
     await write(endpoint, {
       fanControl: { percentSetting: 80 },
     })
-    await settle()
-
-    expect(stateOf(endpoint, 'fanControl').percentSetting).toBe(40)
-    expect(calls).toHaveLength(1)
+    await settled(() => {
+      expect(stateOf(endpoint, 'fanControl').percentSetting).toBe(40)
+      expect(calls).toHaveLength(1)
+    })
   })
 
   it('puts the thermostat mode back', async () => {
@@ -1166,10 +1180,10 @@ describe('an attribute-change handler that fails, on a real node', () => {
     await write(endpoint, {
       thermostat: { systemMode: 4 },
     })
-    await settle()
-
-    expect(stateOf(endpoint, 'thermostat').systemMode).toBe(0)
-    expect(calls).toHaveLength(1)
+    await settled(() => {
+      expect(stateOf(endpoint, 'thermostat').systemMode).toBe(0)
+      expect(calls).toHaveLength(1)
+    })
   })
 
   it.each([
@@ -1200,10 +1214,10 @@ describe('an attribute-change handler that fails, on a real node', () => {
     await write(endpoint, {
       thermostat: { [attribute]: asked },
     })
-    await settle()
-
-    expect(stateOf(endpoint, 'thermostat')[attribute]).toBe(old)
-    expect(calls).toHaveLength(1)
+    await settled(() => {
+      expect(stateOf(endpoint, 'thermostat')[attribute]).toBe(old)
+      expect(calls).toHaveLength(1)
+    })
   })
 
   it('still calls the handler for the next request after a failure', async () => {
@@ -1232,10 +1246,10 @@ describe('an attribute-change handler that fails, on a real node', () => {
     await write(endpoint, {
       fanControl: { fanMode: 3 },
     })
-    await settle()
-
-    expect(calls).toHaveLength(2)
-    expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
+    await settled(() => {
+      expect(calls).toHaveLength(2)
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
+    })
   })
 
   describe('with a second change while the handler of the first one runs', () => {
@@ -1641,12 +1655,12 @@ describe('thermostat SetpointRaiseLower on a real node', () => {
 
     // mode 0 = heat, amount in tenths of a degree
     await invoke(endpoint, 'thermostat', 'setpointRaiseLower', { mode: 0, amount: 10 })
-    await settle()
-
-    expect(stateOf(endpoint, 'thermostat').occupiedHeatingSetpoint).toBe(2100)
-    expect(calls).toEqual([
-      { occupiedHeatingSetpoint: 2100, oldOccupiedHeatingSetpoint: 2000 },
-    ])
+    await settled(() => {
+      expect(stateOf(endpoint, 'thermostat').occupiedHeatingSetpoint).toBe(2100)
+      expect(calls).toEqual([
+        { occupiedHeatingSetpoint: 2100, oldOccupiedHeatingSetpoint: 2000 },
+      ])
+    })
   })
 
   it('calls a setpointRaiseLower handler with the request when the plugin has one', async () => {
@@ -1995,10 +2009,10 @@ describe('colorControl on a real node', () => {
       invoke(endpoint, 'colorControl', 'moveToHueAndSaturation', hueAndSaturation).then(() => 'done'),
       new Promise(resolve => setTimeout(resolve, 3000, 'hung')),
     ])
-    await settle()
-
-    expect(outcome).toBe('done')
-    expect(stateOf(endpoint, 'colorControl')).toMatchObject({ currentHue: 100, currentSaturation: 200, currentX: 30000 })
+    await settled(() => {
+      expect(outcome).toBe('done')
+      expect(stateOf(endpoint, 'colorControl')).toMatchObject({ currentHue: 100, currentSaturation: 200, currentX: 30000 })
+    })
   })
 
   it('calls one handler for MoveToHueAndSaturation, also when the color mode has to change', async () => {
@@ -2303,11 +2317,11 @@ describe('a thermostat matter.js refuses, on a real node', () => {
           },
         },
       }).then(() => new Error('registered'), failure => failure)
-      await settle()
-
-      expect(error.message).toMatch(/^Failed to register accessory: /)
-      expect(error.message).toContain('matter.js refused this thermostat')
-      expect(unhandled).toEqual([])
+      await settled(() => {
+        expect(error.message).toMatch(/^Failed to register accessory: /)
+        expect(error.message).toContain('matter.js refused this thermostat')
+        expect(unhandled).toEqual([])
+      })
     } finally {
       process.off('unhandledRejection', note)
     }
@@ -2921,10 +2935,10 @@ describe('level commands matter.js ignores or adjusts, on a real node', () => {
     const { endpoint, cachedLevel } = await light(false, { onLevel: 180 })
 
     await invoke(endpoint, 'onOff', 'on')
-    await settle()
-
-    expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(180)
-    expect(cachedLevel()).toBe(180)
+    await settled(() => {
+      expect(stateOf(endpoint, 'levelControl').currentLevel).toBe(180)
+      expect(cachedLevel()).toBe(180)
+    })
   })
 
   it('refuses a move at rate 0 without calling the plugin', async () => {
@@ -2990,16 +3004,18 @@ describe('the cached state of a fan, on a real node', () => {
     await write(endpoint, {
       fanControl: { percentSetting: 80 },
     })
-    await settle()
-    expect(matter()).toEqual({ fanMode: 3, percentSetting: 80, percentCurrent: 50 })
-    expect(cached()).toMatchObject(matter())
+    await settled(() => {
+      expect(matter()).toEqual({ fanMode: 3, percentSetting: 80, percentCurrent: 50 })
+      expect(cached()).toMatchObject(matter())
+    })
 
     await write(endpoint, {
       fanControl: { fanMode: 0 },
     })
-    await settle()
-    expect(matter()).toEqual({ fanMode: 0, percentSetting: 80, percentCurrent: 50 })
-    expect(cached()).toMatchObject(matter())
+    await settled(() => {
+      expect(matter()).toEqual({ fanMode: 0, percentSetting: 80, percentCurrent: 50 })
+      expect(cached()).toMatchObject(matter())
+    })
 
     await write(endpoint, {
       fanControl: { fanMode: 3 },
@@ -3007,9 +3023,10 @@ describe('the cached state of a fan, on a real node', () => {
     await write(endpoint, {
       fanControl: { percentSetting: 0 },
     })
-    await settle()
-    expect(matter()).toEqual({ fanMode: 3, percentSetting: 0, percentCurrent: 50 })
-    expect(cached()).toMatchObject(matter())
+    await settled(() => {
+      expect(matter()).toEqual({ fanMode: 3, percentSetting: 0, percentCurrent: 50 })
+      expect(cached()).toMatchObject(matter())
+    })
   })
 })
 
@@ -3440,15 +3457,17 @@ describe('a thermostat with unoccupied setpoints, on a real node', () => {
     await write(endpoint, {
       thermostat: { unoccupiedHeatingSetpoint: 1700 },
     })
-    await settle()
-    expect(calls).toEqual([
-      { unoccupiedHeatingSetpoint: 1700, oldUnoccupiedHeatingSetpoint: 1600 },
-    ])
-    expect(accessories.get('test-uuid')?.clusters?.thermostat).toMatchObject({ unoccupiedHeatingSetpoint: 1700 })
+    await settled(() => {
+      expect(calls).toEqual([
+        { unoccupiedHeatingSetpoint: 1700, oldUnoccupiedHeatingSetpoint: 1600 },
+      ])
+      expect(accessories.get('test-uuid')?.clusters?.thermostat).toMatchObject({ unoccupiedHeatingSetpoint: 1700 })
+    })
 
     await stateManager.updateAccessoryState('test-uuid', 'thermostat', { unoccupiedHeatingSetpoint: 1800 })
-    await settle()
-    expect(calls).toHaveLength(1)
+    await settled(() => {
+      expect(calls).toHaveLength(1)
+    })
   })
 
   it('puts the unoccupied setpoint back when the handler fails', async () => {
@@ -3459,9 +3478,9 @@ describe('a thermostat with unoccupied setpoints, on a real node', () => {
     await write(endpoint, {
       thermostat: { unoccupiedHeatingSetpoint: 1700 },
     })
-    await settle()
-
-    expect(stateOf(endpoint, 'thermostat').unoccupiedHeatingSetpoint).toBe(1600)
+    await settled(() => {
+      expect(stateOf(endpoint, 'thermostat').unoccupiedHeatingSetpoint).toBe(1600)
+    })
   })
 })
 
@@ -3823,10 +3842,10 @@ describe('a thermostat a plugin composed with its own features, on a real node',
     await write(endpoint, {
       thermostat: { occupiedHeatingSetpoint: 2200 },
     })
-    await settle()
-
-    expect(calls).toHaveLength(1)
-    expect(stateOf(endpoint, 'thermostat').occupiedHeatingSetpoint).toBe(2200)
+    await settled(() => {
+      expect(calls).toHaveLength(1)
+      expect(stateOf(endpoint, 'thermostat').occupiedHeatingSetpoint).toBe(2200)
+    })
   })
 })
 
@@ -3854,19 +3873,19 @@ describe('identify on a real node', () => {
     await invoke(endpoint, 'identify', 'triggerEffect', { effectIdentifier: 0, effectVariant: 0 })
     await settle()
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 3 })
-    await settle()
-
-    expect(calls).toEqual([
-      [
-        'triggerEffect',
-        { effectIdentifier: 0, effectVariant: 0 },
-      ],
-      [
-        'identify',
-        { identifyTime: 3 },
-      ],
-    ])
-    expect(stateOf(endpoint, 'identify').identifyTime).toBe(3)
+    await settled(() => {
+      expect(calls).toEqual([
+        [
+          'triggerEffect',
+          { effectIdentifier: 0, effectVariant: 0 },
+        ],
+        [
+          'identify',
+          { identifyTime: 3 },
+        ],
+      ])
+      expect(stateOf(endpoint, 'identify').identifyTime).toBe(3)
+    })
     // stop the one-second identify timer
     await invoke(endpoint, 'identify', 'identify', { identifyTime: 0 })
   })
@@ -3888,10 +3907,10 @@ describe('identify on a real node', () => {
     })
 
     await invoke(endpoint, 'identify', 'triggerEffect', { effectIdentifier: 0, effectVariant: 0 })
-    await settle()
-
-    expect(warn).toHaveBeenCalledOnce()
-    expect(String(warn.mock.calls[0][0])).toContain('triggerEffect handler')
+    await settled(() => {
+      expect(warn).toHaveBeenCalledOnce()
+      expect(String(warn.mock.calls[0][0])).toContain('triggerEffect handler')
+    })
   })
 })
 
