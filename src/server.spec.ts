@@ -1251,6 +1251,72 @@ describe('server', () => {
       ])
     })
 
+    it('leaves out a platform whose constructor throws, notes its plugin as failed, and loads the next one', () => {
+      const { server, built, errors } = serverWithPlugin()
+      const known = server.pluginManager.getPluginForPlatform()
+      const constructorOf = known.getPlatformConstructor
+      known.getPlatformConstructor = (name: string) => name === 'Broken'
+        ? class {
+          constructor() {
+            throw new Error('devices is not iterable')
+          }
+        }
+        : constructorOf()
+      const failed = vi.spyOn(server.pluginManager, 'markPluginFailed')
+      server.config.platforms = [
+        { platform: 'Broken' },
+        { platform: 'Example' },
+      ]
+
+      expect(() => server.loadPlatforms()).not.toThrow()
+
+      expect(errors()).toContain('The platform "Broken" of the plugin "homebridge-example" failed to start, so it is left out.')
+      expect(errors()).toContain('devices is not iterable')
+      // so the accessories it has in the cache are kept
+      expect(failed).toHaveBeenCalledExactlyOnceWith('homebridge-example')
+      expect(built).toEqual([
+        { platform: 'Example' },
+      ])
+    })
+
+    it.each([
+      {
+        what: 'constructor',
+        broken: class {
+          constructor() {
+            throw new Error('no host in the config')
+          }
+        },
+      },
+      {
+        what: 'getServices',
+        broken: class {
+          getServices() {
+            throw new Error('no host in the config')
+          }
+        },
+      },
+    ])('leaves out an accessory whose $what throws, and loads the next one', ({ broken }) => {
+      const { server, built, errors } = serverWithPlugin()
+      const known = server.pluginManager.getPluginForAccessory()
+      const constructorOf = known.getAccessoryConstructor
+      known.getAccessoryConstructor = (name: string) => name === 'Broken'
+        ? broken
+        : constructorOf()
+      server.config.accessories = [
+        { accessory: 'Broken', name: 'Gate' },
+        { accessory: 'Example', name: 'Works' },
+      ]
+
+      expect(() => server.loadAccessories()).not.toThrow()
+
+      expect(errors()).toContain('The accessory "Broken" (Gate) of the plugin "homebridge-example" failed to start, so it is left out.')
+      expect(errors()).toContain('no host in the config')
+      expect(built).toEqual([
+        { accessory: 'Example', name: 'Works' },
+      ])
+    })
+
     it('leaves the UI platform out when the UI runs Homebridge as a service', () => {
       const { server, built } = serverWithPlugin()
       server.config.platforms = [

@@ -63,6 +63,7 @@ function makePluginManager(overrides: any = {}): any {
   return {
     getPlugin: vi.fn().mockReturnValue(undefined),
     getPluginByActiveDynamicPlatform: vi.fn().mockReturnValue(undefined),
+    didPluginFail: vi.fn().mockReturnValue(false),
     ...overrides,
   }
 }
@@ -410,6 +411,40 @@ describe('bridgeService', () => {
       service.restoreCachedPlatformAccessories()
 
       expect((service as any).cachedPlatformAccessories).toHaveLength(0)
+    })
+
+    it('keeps the accessories of a plugin that failed to start, and drops those of a plugin that is gone', () => {
+      const service = new BridgeService(api, pluginManager, externalPortService, makeBridgeOptions({ keepOrphanedCachedAccessories: false }), makeBridgeConfig())
+      pluginManager.getPlugin.mockReturnValue(undefined)
+      pluginManager.getPluginByActiveDynamicPlatform.mockReturnValue(undefined)
+      pluginManager.didPluginFail.mockImplementation((identifier: string) => identifier === 'homebridge-broken')
+
+      const kept = makePlatformAccessory('Kept', 'homebridge-broken')
+      const gone = makePlatformAccessory('Gone', 'homebridge-removed')
+      ;(service as any).cachedPlatformAccessories = [kept, gone]
+
+      service.restoreCachedPlatformAccessories()
+
+      expect((service as any).cachedPlatformAccessories).toEqual([kept])
+      // still on the bridge, so HomeKit keeps its room and automations
+      expect(service.bridge.bridgedAccessories).toEqual([kept._associatedHAPAccessory])
+    })
+
+    it('keeps the accessories of a plugin whose platform threw when it was started', () => {
+      const service = new BridgeService(api, pluginManager, externalPortService, makeBridgeOptions({ keepOrphanedCachedAccessories: false }), makeBridgeConfig())
+      // the plugin is loaded, but it has no running platform for the accessory
+      pluginManager.getPlugin.mockReturnValue({
+        getActiveDynamicPlatform: () => undefined,
+        getPluginIdentifier: () => 'homebridge-test',
+      })
+      pluginManager.didPluginFail.mockReturnValue(true)
+
+      const kept = makePlatformAccessory('Kept')
+      ;(service as any).cachedPlatformAccessories = [kept]
+
+      service.restoreCachedPlatformAccessories()
+
+      expect((service as any).cachedPlatformAccessories).toEqual([kept])
     })
   })
 

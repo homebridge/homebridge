@@ -347,7 +347,11 @@ export abstract class BaseMatterManager {
 
       if (!platformPlugin) {
         log.warn(`Failed to find plugin to handle Matter accessory ${cachedAccessory.displayName} (plugin: ${cachedAccessory.plugin}, platform: ${cachedAccessory.platform})`)
-        if (!keepOrphaned) {
+        if (this.pluginManager.didPluginFail(cachedAccessory.plugin)) {
+          // Installed, but failed in this run: not a plugin that was removed.
+          // The accessory stays in the cache for when the plugin works again.
+          log.warn(`Keeping the cached Matter accessory ${cachedAccessory.displayName}, as its plugin ${cachedAccessory.plugin} failed to start.`)
+        } else if (!keepOrphaned) {
           log.info(`Removing orphaned Matter accessory ${cachedAccessory.displayName}`)
           this.matterServer.unregisterAccessory(cachedAccessory.uuid).catch((error) => {
             log.warn(`Failed to unregister orphaned Matter accessory ${cachedAccessory.displayName}:`, error)

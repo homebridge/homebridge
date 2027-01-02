@@ -48,6 +48,7 @@ describe('baseMatterManager', () => {
     mockPluginManager = {
       getPlugin: vi.fn(),
       getPluginByActiveDynamicPlatform: vi.fn(),
+      didPluginFail: vi.fn().mockReturnValue(false),
     } as any
 
     // Create mock Matter servers
@@ -640,6 +641,32 @@ describe('baseMatterManager', () => {
       manager.restoreCachedAccessories(true)
 
       expect(mockMatterServer.unregisterAccessory).not.toHaveBeenCalled()
+    })
+
+    it('keeps the accessories of a plugin that failed to start, and removes those of a plugin that is gone', async () => {
+      mockPluginManager.getPlugin = vi.fn().mockReturnValue(undefined)
+      mockPluginManager.getPluginByActiveDynamicPlatform = vi.fn().mockReturnValue(undefined)
+      mockPluginManager.didPluginFail = vi.fn((identifier: string) => identifier === 'broken-plugin')
+
+      mockMatterServer.getAllCachedAccessories = vi.fn().mockReturnValue([
+        {
+          uuid: 'kept-1',
+          displayName: 'Kept Light',
+          plugin: 'broken-plugin',
+          platform: 'BrokenPlatform',
+        },
+        {
+          uuid: 'gone-1',
+          displayName: 'Gone Light',
+          plugin: 'missing-plugin',
+          platform: 'MissingPlatform',
+        },
+      ])
+      manager.setMatterServer(mockMatterServer)
+
+      await manager.restoreCachedAccessories(false)
+
+      expect(mockMatterServer.unregisterAccessory).toHaveBeenCalledExactlyOnceWith('gone-1')
     })
   })
 })

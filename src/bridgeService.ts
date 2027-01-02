@@ -726,7 +726,13 @@ export class BridgeService {
 
       if (!platformPlugins) {
         log.info(`Failed to find plugin to handle accessory ${accessory._associatedHAPAccessory.displayName}`)
-        if (!this.bridgeOptions.keepOrphanedCachedAccessories) {
+        if (this.pluginManager.didPluginFail(accessory._associatedPlugin)) {
+          // The plugin is installed, but it failed in this run. That is not the
+          // same as a plugin that was removed: the accessory stays in the cache
+          // and on the bridge (as with -K), so HomeKit keeps its room, scenes and
+          // automations for when the plugin works again.
+          log.warn(`Keeping the cached accessory ${accessory._associatedHAPAccessory.displayName}, as its plugin ${accessory._associatedPlugin} failed to start. It does not respond until the plugin works again.`)
+        } else if (!this.bridgeOptions.keepOrphanedCachedAccessories) {
           log.info(`Removing orphaned accessory ${accessory._associatedHAPAccessory.displayName}`)
           orphanedAccessories.add(accessory) // remove it from the list
           continue

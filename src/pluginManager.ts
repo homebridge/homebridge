@@ -93,6 +93,9 @@ export class PluginManager {
   private readonly accessoryToPluginMap: Map<AccessoryName, Plugin[]> = new Map()
   private readonly platformToPluginMap: Map<PlatformName, Plugin[]> = new Map()
 
+  // plugins that are installed but could not be used in this run, see didPluginFail
+  private readonly failedPlugins: Set<PluginIdentifier> = new Set()
+
   private currentInitializingPlugin?: Plugin // used to match registering plugins, see handleRegisterAccessory and handleRegisterPlatform
 
   /**
@@ -252,6 +255,7 @@ export class PluginManager {
         log.error('====================')
 
         this.plugins.delete(identifier)
+        this.failedPlugins.add(identifier)
         continue
       }
 
@@ -284,6 +288,7 @@ export class PluginManager {
       log.error('====================')
 
       this.forgetPlugin(plugin, identifier)
+      this.failedPlugins.add(identifier)
     } finally {
       // Clear the in-progress reference so any late async registration that
       // fires after this initializer settles is rejected by the registration
@@ -406,6 +411,24 @@ export class PluginManager {
 
   public hasPluginRegistered(pluginIdentifier: PluginIdentifier): boolean {
     return this.plugins.has(pluginIdentifier) || this.pluginIdentifierTranslation.has(pluginIdentifier)
+  }
+
+  /**
+   * Record that a plugin failed in this run: it is installed, but it could not be loaded, its
+   * initializer failed, or one of its platforms threw when it was started.
+   */
+  public markPluginFailed(pluginIdentifier: PluginIdentifier): void {
+    this.failedPlugins.add(pluginIdentifier)
+  }
+
+  /**
+   * Whether a plugin failed in this run. Such a plugin is not gone: the accessories it has in the
+   * cache are kept, where those of a plugin that was removed are taken out as orphans. A failure
+   * is often short-lived (a native module after a Node.js upgrade, a bad setting), and taking the
+   * accessories out makes HomeKit forget their rooms, scenes and automations.
+   */
+  public didPluginFail(pluginIdentifier: PluginIdentifier | undefined): boolean {
+    return pluginIdentifier !== undefined && this.failedPlugins.has(pluginIdentifier)
   }
 
   public getPlugin(pluginIdentifier: PluginIdentifier): Plugin | undefined {

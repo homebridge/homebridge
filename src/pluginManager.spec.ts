@@ -646,6 +646,24 @@ describe('pluginManager', () => {
       expect(manager.hasPluginRegistered('homebridge-init')).toBe(false)
     })
 
+    it('remembers which plugins failed in this run, apart from those that work or are not installed', async () => {
+      writePlugin('homebridge-load', validPackage('homebridge-load'), 'throw new Error(\'no native module\')\n')
+      writePlugin('homebridge-init', validPackage('homebridge-init'), 'export default () => { throw new Error(\'bad setting\') }\n')
+      writePlugin('homebridge-fine', validPackage('homebridge-fine'), 'export default () => {}\n')
+      const manager = managerFor()
+
+      await manager.initializeInstalledPlugins()
+
+      expect(manager.didPluginFail('homebridge-load')).toBe(true)
+      expect(manager.didPluginFail('homebridge-init')).toBe(true)
+      expect(manager.didPluginFail('homebridge-fine')).toBe(false)
+      expect(manager.didPluginFail('homebridge-not-installed')).toBe(false)
+      expect(manager.didPluginFail(undefined)).toBe(false)
+
+      manager.markPluginFailed('homebridge-fine')
+      expect(manager.didPluginFail('homebridge-fine')).toBe(true)
+    })
+
     it('does not load the same plugin a second time from another folder', () => {
       const first = writePlugin('homebridge-one', validPackage('homebridge-one'))
       const second = writePlugin('copy/homebridge-one', validPackage('homebridge-one'))

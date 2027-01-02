@@ -52,6 +52,7 @@ describe('childBridgeMatterManager', () => {
     mockPluginManager = {
       getPlugin: vi.fn(),
       getPluginByActiveDynamicPlatform: vi.fn(),
+      didPluginFail: vi.fn().mockReturnValue(false),
     } as any
   })
 

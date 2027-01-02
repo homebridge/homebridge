@@ -51,6 +51,7 @@ beforeEach(() => {
   const pluginManager = {
     getPlugin: () => plugin,
     getPluginByActiveDynamicPlatform: () => plugin,
+    didPluginFail: () => false,
   } as unknown as PluginManager
   service = new BridgeService(api, pluginManager, new ExternalPortService(), {
     cachedAccessoriesDir: storageDir,

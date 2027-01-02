@@ -619,10 +619,22 @@ export class Server {
         return
       }
 
-      const accessoryInstance: AccessoryPlugin = new constructor(logger, accessoryConfig, this.api)
+      // The plugin's own code runs here: its constructor, and getServices() in
+      // createHAPAccessory. An error in it is the plugin's, and leaves this one
+      // accessory out. Thrown on, it stopped Homebridge and every other plugin.
+      let accessory: ReturnType<BridgeService['createHAPAccessory']>
+      try {
+        const accessoryInstance: AccessoryPlugin = new constructor(logger, accessoryConfig, this.api)
 
-      // pass accessoryIdentifier for UUID generation, and optional parameter uuid_base which can be used instead of displayName for UUID generation
-      const accessory = this.bridgeService.createHAPAccessory(plugin, accessoryInstance, displayName, accessoryIdentifier, accessoryConfig.uuid_base)
+        // pass accessoryIdentifier for UUID generation, and optional parameter uuid_base which can be used instead of displayName for UUID generation
+        accessory = this.bridgeService.createHAPAccessory(plugin, accessoryInstance, displayName, accessoryIdentifier, accessoryConfig.uuid_base)
+      } catch (error: unknown) {
+        log.error(`The accessory "${accessoryIdentifier}" (${displayName}) of the plugin "${plugin.getPluginIdentifier()}" failed to start, so it is left out. Homebridge and the other plugins go on.`)
+        log.error(error instanceof Error
+          ? (error.stack ?? error.message)
+          : String(error)) // the stack holds the message and where it came from
+        return
+      }
 
       if (accessory) {
         try {
@@ -721,7 +733,21 @@ export class Server {
         return
       }
 
-      const platform: PlatformPlugin = new constructor(logger, platformConfig, this.api)
+      // The plugin's own code runs here. An error in it is the plugin's, and
+      // leaves this one platform out. Thrown on, it stopped Homebridge and
+      // every other plugin. The plugin is noted as failed, so the accessories
+      // it has in the cache are kept and not taken out as orphans.
+      let platform: PlatformPlugin
+      try {
+        platform = new constructor(logger, platformConfig, this.api)
+      } catch (error: unknown) {
+        log.error(`The platform "${platformIdentifier}" of the plugin "${plugin.getPluginIdentifier()}" failed to start, so it is left out. Homebridge and the other plugins go on.`)
+        log.error(error instanceof Error
+          ? (error.stack ?? error.message)
+          : String(error)) // the stack holds the message and where it came from
+        this.pluginManager.markPluginFailed(plugin.getPluginIdentifier())
+        return
+      }
 
       if (HomebridgeAPI.isDynamicPlatformPlugin(platform)) {
         plugin.assignDynamicPlatform(platformIdentifier, platform)

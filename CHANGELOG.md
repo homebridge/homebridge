@@ -20,6 +20,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - test: cover the config file, plugin block and child bridge error paths of the server
 - ci: do not publish a beta or latest release when lint failed and the tests were skipped
 - ci: take the npm version script at a fixed commit in the publish job
+- fix: keep homebridge running when a plugin throws as it starts, and keep the cached accessories of a plugin that failed
 
 ### Homebridge Dependencies
 

@@ -49,6 +49,7 @@ describe('matterBridgeManager', () => {
     mockPluginManager = {
       getPlugin: vi.fn(),
       getPluginByActiveDynamicPlatform: vi.fn(),
+      didPluginFail: vi.fn().mockReturnValue(false),
     } as any
 
     mockOptions = { debugModeEnabled: false } as HomebridgeOptions
