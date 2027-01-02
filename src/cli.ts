@@ -109,19 +109,32 @@ export default function cli(): void {
 
   const server = new Server(options)
 
-  const signalHandler = (signal: Signals, signalNum: number): void => {
+  /**
+   * Stop Homebridge, once: for a signal and for a fatal error alike.
+   *
+   * @param reason what the log gives as the reason, as the start of a sentence
+   * @param forcedExitCode the exit code when the teardown takes more than 5 seconds
+   */
+  const shutdown = (reason: string, forcedExitCode: number): void => {
     if (shuttingDown) {
       return
     }
     shuttingDown = true
 
-    log.info('Got %s, shutting down Homebridge...', signal)
+    log.info('%s, shutting down Homebridge...', reason)
     // Force-exit fallback if teardown stalls. unref() so the timer doesn't
     // hold the event loop open when teardown finishes promptly — otherwise
     // every shutdown waits the full 5s even after cleanup completes.
-    setTimeout(() => process.exit(128 + signalNum), 5000).unref()
+    //
+    // A fatal error sets the exit code to 1, and that holds here too: also
+    // for an error that comes while a stop by signal is under way.
+    setTimeout(() => process.exit(Number(process.exitCode) || forcedExitCode), 5000).unref()
 
     void server.teardown()
+  }
+
+  const signalHandler = (signal: Signals, signalNum: number): void => {
+    shutdown(`Got ${signal}`, 128 + signalNum)
   }
   process.on('SIGINT', signalHandler.bind(undefined, 'SIGINT', 2))
   process.on('SIGTERM', signalHandler.bind(undefined, 'SIGTERM', 15))
@@ -138,9 +151,11 @@ export default function cli(): void {
     // and a supervisor set to restart on failure (docker, systemd) did not.
     process.exitCode = 1
 
-    if (!shuttingDown) {
-      process.kill(process.pid, 'SIGTERM')
-    }
+    // The shutdown was started by sending this process a SIGTERM. The log
+    // then said "Got SIGTERM" after a crash, as if something had stopped
+    // Homebridge from outside, and a teardown of more than 5 seconds ended
+    // with the exit code of a signal (143) in place of 1.
+    shutdown('Homebridge can not go on after this error', 1)
   }
   process.on('uncaughtException', (error: unknown, origin: string) => {
     // The one error that is not fatal: Homebridge's own Matter server is not there, and a plugin

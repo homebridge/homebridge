@@ -36,6 +36,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): do not write the pairing codes of an external accessory in the log at every start
 - fix(matter): refuse a command from the ui whose value is not a number in the range matter allows, before it reaches the plugin
 - fix: do not tell people to paste their config.json into a website, and say so when the file can not be read
+- fix: do not say that homebridge got a sigterm after a fatal error, and end with exit code 1 when the shutdown after it takes too long
 
 ### Homebridge Dependencies
 

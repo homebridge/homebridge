@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { format } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -397,7 +398,8 @@ describe('cli', () => {
       const { default: cli } = await import('./cli.js')
 
       cli()
-      await vi.waitFor(() => expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM'))
+      const server = servers.at(-1)!
+      await vi.waitFor(() => expect(server.teardown).toHaveBeenCalledOnce())
 
       expect(vi.mocked(Logger.internal.error).mock.calls.flat().join('\n')).toContain('Error: the port is in use')
       expect(process.exitCode).toBe(1)
@@ -415,7 +417,7 @@ describe('cli', () => {
       failStart(new Error('stopped while starting'))
       await vi.waitFor(() => expect(process.exitCode).toBe(1))
 
-      expect(killSpy).not.toHaveBeenCalled()
+      expect(servers.at(-1)!.teardown).toHaveBeenCalledOnce()
     })
   })
 
@@ -464,19 +466,64 @@ describe('cli', () => {
       expect(process.exitCode).toBeUndefined()
     })
 
-    it('starts the shutdown', () => {
+    it('starts the shutdown, and does not send itself a signal to do so', () => {
       uncaughtException(new Error('plugin bug'))
 
-      expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM')
+      expect(servers.at(-1)!.teardown).toHaveBeenCalledOnce()
+      expect(killSpy).not.toHaveBeenCalled()
     })
 
-    it('asks for the shutdown once when a second error follows the first', () => {
+    it('does not say that it got a signal', async () => {
+      const { Logger } = await import('./logger.js')
+      vi.mocked(Logger.internal.info).mockClear()
+
       uncaughtException(new Error('plugin bug'))
-      // the SIGTERM the first error sent arrives
+
+      const said = vi.mocked(Logger.internal.info).mock.calls.map(call => format(...call)).join('\n')
+      expect(said).toContain('Homebridge can not go on after this error, shutting down Homebridge...')
+      expect(said).not.toContain('SIGTERM')
+    })
+
+    it('still says which signal it got for a stop by signal', async () => {
+      const { Logger } = await import('./logger.js')
+      vi.mocked(Logger.internal.info).mockClear()
+
+      signalHandlers.SIGINT('SIGINT', 2)
+
+      expect(vi.mocked(Logger.internal.info).mock.calls.map(call => format(...call)).join('\n')).toContain('Got SIGINT, shutting down Homebridge...')
+    })
+
+    it('ends the process with exit code 1, not that of a signal, when the teardown takes more than 5 seconds', () => {
+      const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never)
+      setTimeoutSpy.mockClear()
+
+      uncaughtException(new Error('plugin bug'))
+      // what the timer does when the 5 seconds are over
+      const [forceExit] = setTimeoutSpy.mock.calls.find(([, ms]: any[]) => ms === 5000)
+      forceExit()
+
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+      exit.mockRestore()
+    })
+
+    it('ends the process with exit code 1 when the error comes during a stop by signal that takes more than 5 seconds', () => {
+      const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never)
+      setTimeoutSpy.mockClear()
+
       signalHandlers.SIGTERM('SIGTERM', 15)
+      uncaughtException(new Error('a bug during the teardown'))
+      const [forceExit] = setTimeoutSpy.mock.calls.find(([, ms]: any[]) => ms === 5000)
+      forceExit()
+
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+      exit.mockRestore()
+    })
+
+    it('shuts down once when a second error follows the first', () => {
+      uncaughtException(new Error('plugin bug'))
       uncaughtException(new Error('a second bug, during the teardown'))
 
-      expect(killSpy).toHaveBeenCalledOnce()
+      expect(servers.at(-1)!.teardown).toHaveBeenCalledOnce()
       expect(process.exitCode).toBe(1)
     })
   })

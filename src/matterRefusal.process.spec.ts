@@ -334,11 +334,11 @@ describe('a Matter registration that Homebridge refuses, in a real process', () 
   it.concurrent.each(OTHER_ERRORS)('the main bridge ends as before on $mode', async ({ mode, shows, refusals }) => {
     const homebridge = await start('main', mode, { portInUse: true })
 
-    // 143 is the five second limit of the shutdown: an error during the start can reach it
-    expect(mode === 'a registration in the initialiser'
-      ? [1, 143]
-      : [1]).toContain(await homebridge.ended)
-    expect(homebridge.output()).toContain('Got SIGTERM, shutting down Homebridge...')
+    // 1 also when the shutdown runs into its five second limit, which an error during the start can do
+    expect(await homebridge.ended).toBe(1)
+    expect(homebridge.output()).toContain('Homebridge can not go on after this error, shutting down Homebridge...')
+    // nothing stopped it from outside
+    expect(homebridge.output()).not.toContain('Got SIGTERM')
     expect(homebridge.output()).toContain(shows)
     expect(count(homebridge.output(), 'did not handle this error')).toBe(refusals)
   }, 60000)
