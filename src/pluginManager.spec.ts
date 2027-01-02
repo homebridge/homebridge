@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -289,6 +289,72 @@ describe('pluginManager', () => {
         rmSync(searchPath, { force: true, recursive: true })
         rmSync(linkedPluginTarget, { force: true, recursive: true })
       }
+    })
+  })
+
+  // A folder the user that runs Homebridge may not read. Windows has no such modes, and root may read everything.
+  describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a plugin folder that can not be read', () => {
+    let root: string
+    let warnSpy: ReturnType<typeof vi.spyOn>
+    const locked: string[] = []
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'homebridge-plugin-unreadable-'))
+      warnSpy = vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      for (const folder of locked.splice(0)) {
+        chmodSync(folder, 0o755)
+      }
+      rmSync(root, { force: true, recursive: true })
+      warnSpy.mockRestore()
+    })
+
+    function lock(folder: string): string {
+      mkdirSync(folder, { recursive: true })
+      chmodSync(folder, 0o000)
+      locked.push(folder)
+      return folder
+    }
+
+    it('is left out with a warning, and the plugins of the other folders are loaded', () => {
+      const lockedPath = lock(join(root, 'locked', 'node_modules'))
+      const goodPath = join(root, 'good', 'node_modules')
+      mkdirSync(join(goodPath, 'homebridge-good'), { recursive: true })
+      const manager = new PluginManager(new HomebridgeAPI())
+      vi.spyOn(manager as any, 'loadDefaultPaths').mockImplementation(() => {
+        ;(manager as any).searchPaths.add(lockedPath)
+        ;(manager as any).searchPaths.add(goodPath)
+      })
+      const loadPlugin = vi.spyOn(manager, 'loadPlugin').mockReturnValue({} as any)
+
+      expect(() => (manager as any).loadInstalledPlugins()).not.toThrow()
+
+      expect(loadPlugin.mock.calls.map(([pluginPath]) => pluginPath)).toEqual([
+        join(goodPath, 'homebridge-good'),
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(`The folder '${lockedPath}' could not be read, so it is not searched for plugins:`))
+    })
+
+    it('leaves out a scope folder that can not be read, and loads the other plugins of the same folder', () => {
+      const searchPath = join(root, 'node_modules')
+      mkdirSync(join(searchPath, 'homebridge-direct'), { recursive: true })
+      mkdirSync(join(searchPath, '@open', 'homebridge-scoped'), { recursive: true })
+      const lockedScope = lock(join(searchPath, '@locked'))
+      const manager = new PluginManager(new HomebridgeAPI(), {
+        customPluginPath: searchPath,
+        strictPluginResolution: true,
+      })
+      const loadPlugin = vi.spyOn(manager, 'loadPlugin').mockReturnValue({} as any)
+
+      expect(() => (manager as any).loadInstalledPlugins()).not.toThrow()
+
+      expect(loadPlugin.mock.calls.map(([pluginPath]) => pluginPath).sort()).toEqual([
+        join(searchPath, '@open', 'homebridge-scoped'),
+        join(searchPath, 'homebridge-direct'),
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(`The folder '${lockedScope}' could not be read`))
     })
   })
 

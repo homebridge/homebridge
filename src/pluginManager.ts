@@ -487,9 +487,18 @@ export class PluginManager {
           log.warn(PluginManager.errorMessage(error))
         }
       } else { // read through each directory in this node_modules folder
-        let relativePluginPaths = readdirSync(searchPath, { withFileTypes: true })
-          .filter(entry => PluginManager.isDirectoryEntry(searchPath, entry))
-          .map(entry => entry.name)
+        // A folder that can not be read (its permissions, a drive that is
+        // gone) is left out with a warning. It threw, and that one folder
+        // stopped Homebridge starting, with every plugin in the other folders.
+        let relativePluginPaths: string[]
+        try {
+          relativePluginPaths = readdirSync(searchPath, { withFileTypes: true })
+            .filter(entry => PluginManager.isDirectoryEntry(searchPath, entry))
+            .map(entry => entry.name)
+        } catch (error: unknown) {
+          log.warn(`The folder '${searchPath}' could not be read, so it is not searched for plugins: ${PluginManager.errorMessage(error)}`)
+          return
+        }
 
         // expand out @scoped plugins
         const scopeDirectories = relativePluginPaths.filter(path => path.startsWith('@'))
@@ -497,10 +506,14 @@ export class PluginManager {
 
         for (const scopeDirectory of scopeDirectories) {
           const absolutePath = join(searchPath, scopeDirectory)
-          readdirSync(absolutePath, { withFileTypes: true })
-            .filter(entry => PluginManager.isQualifiedPluginIdentifier(entry.name))
-            .filter(entry => PluginManager.isDirectoryEntry(absolutePath, entry))
-            .forEach(entry => relativePluginPaths.push(`${scopeDirectory}/${entry.name}`))
+          try {
+            readdirSync(absolutePath, { withFileTypes: true })
+              .filter(entry => PluginManager.isQualifiedPluginIdentifier(entry.name))
+              .filter(entry => PluginManager.isDirectoryEntry(absolutePath, entry))
+              .forEach(entry => relativePluginPaths.push(`${scopeDirectory}/${entry.name}`))
+          } catch (error: unknown) {
+            log.warn(`The folder '${absolutePath}' could not be read, so it is not searched for plugins: ${PluginManager.errorMessage(error)}`)
+          }
         }
 
         relativePluginPaths
