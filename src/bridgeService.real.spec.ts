@@ -7,7 +7,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AccessoryEventTypes, Characteristic, CharacteristicWarningType, Service, uuid } from '@homebridge/hap-nodejs'
+import { AccessoryEventTypes, Bridge, Characteristic, CharacteristicWarningType, Service, uuid } from '@homebridge/hap-nodejs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { HomebridgeAPI } from './api.js'
@@ -802,6 +802,33 @@ describe('publishExternalAccessories on the real bridge', () => {
     ])
 
     expect(tv.publish).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not keep an accessory as published when HAP-NodeJS refuses to publish it, so it can be published later', async () => {
+    const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+    const tv = accessory('TV')
+    tv._associatedPlugin = PLUGIN
+    // HAP-NodeJS does not publish an accessory that is on a bridge
+    const otherBridge = new Bridge('Other Bridge', uuid.generate('bridge-service-real.other-bridge'))
+    otherBridge.addBridgedAccessory(tv._associatedHAPAccessory)
+    const speaker = external('Speaker')
+
+    await service.handlePublishExternalAccessories([tv, speaker.accessory])
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledWith('Failed to publish external accessory \'%s\': %s', 'TV', expect.stringContaining('bridged by another accessory')))
+
+    // the list the UI reads names what is published, and no more
+    const listed = () => (JSON.parse(readFileSync(join(storageDir, 'externalAccessories'), 'utf-8')) as { displayName: string }[]).map(entry => entry.displayName)
+    await vi.waitFor(() => expect(listed()).toEqual(['Speaker']))
+
+    // the plugin takes it off the bridge and publishes it again: it is not "published already"
+    otherBridge.removeBridgedAccessory(tv._associatedHAPAccessory)
+    errors.mockClear()
+    const publish = vi.spyOn(tv._associatedHAPAccessory, 'publish').mockResolvedValue(undefined)
+    await service.handlePublishExternalAccessories([tv])
+
+    expect(publish).toHaveBeenCalledTimes(1)
+    expect(errors).not.toHaveBeenCalled()
+    expect(listed().sort()).toEqual(['Speaker', 'TV'])
   })
 
   it('publishes an accessory later when no port could be had for it the first time', async () => {

@@ -46,6 +46,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: wait before a child bridge that a signal keeps ending is started again
 - ci: say in each workflow what access its token has, so none gets the default of the repository
 - fix: restart a child bridge that crashes after it was started by hand, when it had been stopped for crashing too often
+- fix: do not keep an external accessory as published when its publish failed, so it can be published again
 
 ### Homebridge Dependencies
 

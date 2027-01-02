@@ -1184,17 +1184,21 @@ export class BridgeService {
       })
 
       const plugin = this.pluginManager.getPlugin(accessory._associatedPlugin!)
-      if (plugin) {
-        hapAccessory.on(AccessoryEventTypes.CHARACTERISTIC_WARNING, BridgeService.printCharacteristicWriteWarning.bind(BridgeService, plugin, hapAccessory, { ignoreSlow: true }))
+      const warningListener = plugin
+        ? BridgeService.printCharacteristicWriteWarning.bind(BridgeService, plugin, hapAccessory, { ignoreSlow: true })
+        : undefined
+      if (warningListener) {
+        hapAccessory.on(AccessoryEventTypes.CHARACTERISTIC_WARNING, warningListener)
       } else if (PluginManager.isQualifiedPluginIdentifier(accessory._associatedPlugin!)) {
         // we did already complain in api.ts if it wasn't a qualified name
         log.warn('A platform configured an external accessory under the plugin name \'%s\'. However no loaded plugin could be found for the name!', accessory._associatedPlugin)
       }
 
-      hapAccessory.on(AccessoryEventTypes.LISTENING, (port: number) => {
+      const listeningListener = (port: number): void => {
         log.success('%s is running on port %s.', hapAccessory.displayName, port)
         log.info('Please add [%s] manually in Home app. Setup Code: %s', hapAccessory.displayName, accessoryPin)
-      })
+      }
+      hapAccessory.on(AccessoryEventTypes.LISTENING, listeningListener)
 
       const publishInfo: PublishInfo = {
         username: advertiseAddress,
@@ -1209,6 +1213,24 @@ export class BridgeService {
       log.debug('Publishing external accessory (name: %s, publishInfo: %o).', hapAccessory.displayName, BridgeService.strippingPinCode(publishInfo))
       hapAccessory.publish(publishInfo, this.allowInsecureAccess).catch((error: unknown) => {
         log.error('Failed to publish external accessory \'%s\': %s', hapAccessory.displayName, errorMessage(error))
+
+        // It is not published, so it is not kept as published. It was: the
+        // UI listed it with a port, and a plugin that published it again once
+        // the cause was gone was told that it "is published already".
+        if (this.publishedExternalAccessories.get(advertiseAddress) === accessory) {
+          this.publishedExternalAccessories.delete(advertiseAddress)
+          this.publishedExternalAccessoriesMetadata.delete(advertiseAddress)
+          this.saveExternalAccessoriesMetadataOnDisk()
+        }
+        hapAccessory.removeListener(AccessoryEventTypes.LISTENING, listeningListener)
+        if (warningListener) {
+          hapAccessory.removeListener(AccessoryEventTypes.CHARACTERISTIC_WARNING, warningListener)
+        }
+        // A publish can fail part way, with its server up already. The
+        // shutdown no longer stops this accessory, so that is done here.
+        Promise.resolve().then(() => hapAccessory.unpublish()).catch((unpublishError: unknown) => {
+          log.debug('Could not clean up after the failed publish of the external accessory \'%s\': %s', hapAccessory.displayName, errorMessage(unpublishError))
+        })
       })
     }
 
