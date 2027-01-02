@@ -3,7 +3,7 @@
  * Contains shared logic for handling Matter accessory control and state updates
  */
 
-import type { MatterServerState } from '../api.js'
+import type { MatterRegistrationFailure, MatterServerState } from '../api.js'
 import type { PluginManager } from '../pluginManager.js'
 import type { SerializedMatterAccessory } from './accessoryCache.js'
 import type { InternalMatterAccessory, MatterAccessory } from './types.js'
@@ -17,6 +17,7 @@ import { errorMessage } from '../util/errorMessage.js'
 import { generate } from '../util/mac.js'
 import { mapAttributesToCommand } from './ClusterCommandMapper.js'
 import { applyDeclaredClusterFeatures } from './clusterFeatures.js'
+import { registrationFailure } from './registrationResult.js'
 import { MatterServer } from './server.js'
 import { deviceTypeByName } from './serverHelpers.js'
 import { MatterAccessoryNotOnBridgeError } from './types.js'
@@ -490,11 +491,12 @@ export abstract class BaseMatterManager {
 
   /**
    * Handle registration of Matter platform accessories
+   * @returns the ones that were not registered
    */
-  async handleRegisterPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: InternalMatterAccessory[]): Promise<void> {
+  async handleRegisterPlatformAccessories(pluginIdentifier: string, platformName: string, accessories: InternalMatterAccessory[]): Promise<MatterRegistrationFailure[]> {
     if (!this.matterServer) {
       log.warn('Cannot register Matter accessories - Matter server is not running')
-      return
+      return accessories.map(accessory => registrationFailure(accessory, 'The Matter server of this bridge is not running'))
     }
     // The same two warnings a HAP registration gives. With a wrong name the
     // accessories work until the next start, and are then removed as orphans:
@@ -505,7 +507,7 @@ export abstract class BaseMatterManager {
     } else if (!plugin.getActiveDynamicPlatform(platformName)) {
       log.warn(`The plugin '${pluginIdentifier}' registered a new Matter accessory for the platform '${platformName}'. The platform couldn't be found though!`)
     }
-    await this.matterServer.registerPlatformAccessories(pluginIdentifier, platformName, accessories)
+    return this.matterServer.registerPlatformAccessories(pluginIdentifier, platformName, accessories)
   }
 
   /**

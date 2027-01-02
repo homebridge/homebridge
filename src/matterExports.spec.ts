@@ -10,6 +10,8 @@ import type {
   MatterAccessoryPart as MainPart,
   MatterPlaybackHandler as MainPlaybackHandler,
   PumpConfigurationAndControlState as MainPumpState,
+  MatterRegistrationFailure as MainRegistrationFailure,
+  MatterRegistrationResult as MainRegistrationResult,
   MatterResponseHandler as MainResponseHandler,
   RvcOperationalStateState as MainRvcOperationalStateState,
   MatterServerState as MainServerState,
@@ -25,6 +27,8 @@ import type {
   MatterAPI,
   MatterModeChangeHandler,
   MatterPlaybackHandler,
+  MatterRegistrationFailure,
+  MatterRegistrationResult,
   MatterResponseHandler,
   MatterServerState,
   MeasurementAccuracyRangeStruct,
@@ -129,6 +133,27 @@ describe('the homebridge/matter entry', () => {
     ]
 
     expect(states).toHaveLength(5)
+  })
+
+  it('offers the types of what a registration resolves with, from both entries', () => {
+    // Checked by the compiler: this does not build when one of them is not exported.
+    const failure: MatterRegistrationFailure & MainRegistrationFailure = { UUID: 'uuid-1', displayName: 'Light', reason: 'too bright' }
+    const result: MatterRegistrationResult & MainRegistrationResult = {
+      failed: [failure],
+    }
+
+    expect(result.failed).toHaveLength(1)
+  })
+
+  it('still takes a plugin\'s own stand-in for the registration that gives nothing', async () => {
+    // Checked by the compiler: plugins have mocks from the time when the call gave Promise<void>.
+    const standIn: Pick<MatterAPI, 'registerPlatformAccessories'> = {
+      registerPlatformAccessories: async (): Promise<void> => {},
+    }
+
+    const result = await standIn.registerPlatformAccessories('homebridge-example', 'Example', [])
+
+    expect(result?.failed).toBeUndefined()
   })
 
   it('names the descriptor and power topology clusters', () => {

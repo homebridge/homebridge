@@ -63,7 +63,7 @@ describe('childBridgeMatterManager', () => {
       const attach = vi.spyOn(m as any, 'attachRestoredExternalAccessory').mockResolvedValue(true)
       await m.handlePublishExternalAccessories([accessory], 'replacement')
       expect(attach).toHaveBeenCalledWith(accessory)
-      expect(mockApi._resolveExternalRegistration).toHaveBeenCalledWith('replacement')
+      expect(mockApi._resolveExternalRegistration).toHaveBeenCalledWith('replacement', [])
     })
 
     it('should return false when Matter is not configured', () => {

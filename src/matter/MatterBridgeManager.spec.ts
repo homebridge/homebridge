@@ -87,7 +87,7 @@ describe('matterBridgeManager', () => {
       const attach = vi.spyOn(m as any, 'attachRestoredExternalAccessory').mockResolvedValue(true)
       await m.handlePublishExternalAccessories([accessory], 'replacement')
       expect(attach).toHaveBeenCalledWith(accessory)
-      expect(mockApi._resolveExternalRegistration).toHaveBeenCalledWith('replacement')
+      expect(mockApi._resolveExternalRegistration).toHaveBeenCalledWith('replacement', [])
     })
 
     it('does NOT attach API listeners during construction (deferred to initialize)', () => {

@@ -18,6 +18,8 @@ export type {
   DynamicPlatformPlugin,
   IndependentPlatformPlugin,
   MatterAPI,
+  MatterRegistrationFailure,
+  MatterRegistrationResult,
   MatterServerState,
   PlatformIdentifier,
   PlatformName,

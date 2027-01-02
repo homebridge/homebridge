@@ -87,7 +87,7 @@ describe('matterAPIImpl.registerPlatformAccessories — guard before the manager
 
     await expect(
       impl.registerPlatformAccessories('homebridge-test', 'TestPlatform', [{} as any]),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ failed: [] })
   })
 
   it('rejects when the manager is attached but Matter is not active on this bridge (#3944)', async () => {
@@ -116,7 +116,7 @@ describe('matterAPIImpl.registerPlatformAccessories — guard before the manager
 
     await expect(
       impl.registerPlatformAccessories('homebridge-test', 'TestPlatform', []),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ failed: [] })
   })
 })
 
@@ -467,13 +467,18 @@ describe('matterAPIImpl.registerPlatformAccessories — bridged registration bef
         getBridgeStartFailure: () => undefined,
         hasBridgeServerStopped: () => false,
       },
+      emit: vi.fn((...args: unknown[]) => {
+        const track = args.at(-1) as (work: Promise<unknown[]>) => void
+        track(Promise.resolve([]))
+        return true
+      }),
     })
     const impl = new MatterAPIImpl(api)
     vi.spyOn(impl as any, 'validateAccessories').mockReturnValue([bridgedAccessory])
 
     await expect(
       impl.registerPlatformAccessories('homebridge-test', 'TestPlatform', [bridgedAccessory]),
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ failed: [] })
 
     expect(api.emit).toHaveBeenCalled()
   })

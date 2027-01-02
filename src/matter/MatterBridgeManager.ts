@@ -7,7 +7,7 @@
 
 import type { MacAddress } from '@homebridge/hap-nodejs'
 
-import type { HomebridgeAPI, MatterWorkTracker } from '../api.js'
+import type { HomebridgeAPI, MatterRegistrationFailure, MatterWorkTracker } from '../api.js'
 import type { HomebridgeConfig } from '../bridgeService.js'
 import type { ExternalPortService } from '../externalPortService.js'
 import type { IpcService } from '../ipcService.js'
@@ -29,6 +29,7 @@ import { BaseMatterManager } from './BaseMatterManager.js'
 import { isPortInUseError } from './errorHandler.js'
 import { publishExternalMatterAccessory } from './ExternalMatterAccessoryPublisher.js'
 import { MatterAccessoryNotOnBridgeError } from './MatterError.js'
+import { registrationFailure } from './registrationResult.js'
 import { MatterServer } from './server.js'
 import { getMatterJsVersion, normalizeBindConfig } from './utils.js'
 
@@ -81,13 +82,14 @@ export class MatterBridgeManager extends BaseMatterManager {
   private readonly _onPublishExternalMatterAccessories = (accessories: MatterAccessory[], registrationId: string): void => {
     this.handlePublishExternalAccessories(accessories as InternalMatterAccessory[], registrationId).catch((error) => {
       log.error('Failed to publish external Matter accessories:', error)
-      this.api._resolveExternalRegistration(registrationId)
+      this.api._resolveExternalRegistration(registrationId, accessories.map(accessory => registrationFailure(accessory, error)))
     })
   }
 
-  private readonly _onRegisterMatterPlatformAccessories = (pluginIdentifier: string, platformName: string, accessories: MatterAccessory[], track?: MatterWorkTracker): void => {
+  private readonly _onRegisterMatterPlatformAccessories = (pluginIdentifier: string, platformName: string, accessories: MatterAccessory[], track?: MatterWorkTracker<MatterRegistrationFailure[]>): void => {
     track?.(this.handleRegisterPlatformAccessories(pluginIdentifier, platformName, accessories as InternalMatterAccessory[]).catch((error) => {
       log.error(`Failed to register Matter accessories for ${pluginIdentifier}:`, error)
+      return accessories.map(accessory => registrationFailure(accessory, error))
     }))
   }
 
@@ -135,10 +137,11 @@ export class MatterBridgeManager extends BaseMatterManager {
   // Attached only in externalsOnly mode so plugin authors get a debug-level
   // log when registering bridged accessories that would otherwise have been
   // hosted on the bridge node.
-  private readonly _onRegisterMatterPlatformAccessoriesDropped = (pluginIdentifier: string, _platformName: string, accessories: MatterAccessory[]): void => {
+  private readonly _onRegisterMatterPlatformAccessoriesDropped = (pluginIdentifier: string, _platformName: string, accessories: MatterAccessory[], track?: MatterWorkTracker<MatterRegistrationFailure[]>): void => {
     log.debug(`Main bridge externalsOnly mode: dropping ${accessories.length} bridged Matter accessor${accessories.length === 1
       ? 'y'
       : 'ies'} from ${pluginIdentifier} (bridge node is not running).`)
+    track?.(Promise.resolve(accessories.map(accessory => registrationFailure(accessory, 'This bridge only publishes accessories on their own (externalsOnly), so an accessory can not be added to it'))))
   }
 
   private readonly _onUnregisterMatterPlatformAccessoriesDropped = (pluginIdentifier: string, _platformName: string, accessories: MatterAccessory[]): void => {
@@ -369,6 +372,8 @@ export class MatterBridgeManager extends BaseMatterManager {
     // Normalize bind config to array format (inherit from main bridge)
     const networkInterfaces = normalizeBindConfig(this.config.bridge.bind)
 
+    const failed: MatterRegistrationFailure[] = []
+
     try {
       for (const accessory of accessories) {
         try {
@@ -377,7 +382,9 @@ export class MatterBridgeManager extends BaseMatterManager {
             if (await this.attachRestoredExternalAccessory(accessory)) {
               continue
             }
-            log.warn(`External Matter accessory ${accessory.displayName} (${accessory.UUID}) is already published`)
+            const reason = `External Matter accessory ${accessory.displayName} (${accessory.UUID}) is already published`
+            log.warn(reason)
+            failed.push(registrationFailure(accessory, reason))
             continue
           }
 
@@ -391,8 +398,9 @@ export class MatterBridgeManager extends BaseMatterManager {
             disableIpv4: this.config.bridge.matter?.disableIpv4,
           })
 
-          if (!result) {
+          if ('notPublished' in result) {
             // Validation or publishing failed (errors already logged by helper)
+            failed.push(registrationFailure(accessory, result.notPublished))
             continue
           }
 
@@ -422,11 +430,12 @@ export class MatterBridgeManager extends BaseMatterManager {
           }
         } catch (error) {
           log.error(`Failed to publish external Matter accessory ${accessory.displayName}:`, error)
+          failed.push(registrationFailure(accessory, error))
         }
       }
     } finally {
       // Notify that registration is complete (whether successful or not)
-      this.api._resolveExternalRegistration(registrationId)
+      this.api._resolveExternalRegistration(registrationId, failed)
     }
   }
 

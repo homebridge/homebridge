@@ -18,7 +18,7 @@
  * cost (`import type`).
  */
 
-export type { MatterAPI, MatterServerState } from './api.js'
+export type { MatterAPI, MatterRegistrationFailure, MatterRegistrationResult, MatterServerState } from './api.js'
 
 export type { SerializedMatterAccessory } from './matter/accessoryCache.js'
 

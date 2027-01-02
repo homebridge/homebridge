@@ -249,7 +249,7 @@ export const enum InternalAPIEvent {
  * to finish rather than resolving as soon as the event is emitted (#4033).
  * @internal
  */
-export type MatterWorkTracker = (work: Promise<void>) => void
+export type MatterWorkTracker<T = void> = (work: Promise<T>) => void
 
 /**
  * The state of the Matter server of a bridge, as {@link API.getMatterServerState} gives it.
@@ -269,6 +269,41 @@ export type MatterWorkTracker = (work: Promise<void>) => void
  *   shutting down. It is not started again before the next start of the bridge.
  */
 export type MatterServerState = 'off' | 'starting' | 'ready' | 'failed' | 'stopped'
+
+/**
+ * An accessory that was not registered, in {@link MatterRegistrationResult}.
+ */
+export interface MatterRegistrationFailure {
+  /**
+   * The UUID that the plugin gave the accessory. It is an empty text when the accessory has none
+   * (that is then the reason), so use {@link displayName} to find out which one it is.
+   *
+   * With a UUID that is used twice, the accessory that was registered first stays on the bridge, and
+   * the second one is listed here. So a UUID in this list can still be on the bridge.
+   */
+  UUID: string
+
+  /**
+   * The name that the plugin gave the accessory. It is an empty text when the accessory has none.
+   */
+  displayName: string
+
+  /**
+   * Why the accessory was not registered, in one line of English. It is meant for a log. Do not
+   * compare it with a fixed text: the words can change in any version.
+   */
+  reason: string
+}
+
+/**
+ * What {@link MatterAPI.registerPlatformAccessories} resolves with. More can be added to it later.
+ */
+export interface MatterRegistrationResult {
+  /**
+   * The accessories of the call that were not registered. The list is empty when all of them were.
+   */
+  failed: MatterRegistrationFailure[]
+}
 
 /**
  * Matter API Interface.
@@ -307,12 +342,12 @@ export type MatterServerState = 'off' | 'starting' | 'ready' | 'failed' | 'stopp
  * @example
  * ```typescript
  * // Defensive pattern (recommended for plugins that work with or without Matter).
- * // The Matter methods return promises, and a registration is rejected when it can
- * // not be done (for example when the Matter server of the bridge did not start).
+ * // The Matter methods return promises, and a registration is rejected when the bridge can
+ * // not take any (for example when the Matter server of the bridge did not start).
  * // Always await them and catch the error: your code stops at a rejection that it does not
  * // handle, and most of them end Homebridge.
  * try {
- *   await api.matter?.registerPlatformAccessories('homebridge-example', 'Example', [{
+ *   const result = await api.matter?.registerPlatformAccessories('homebridge-example', 'Example', [{
  *     UUID: api.hap.uuid.generate('my-light'),
  *     displayName: 'Living Room Light',
  *     deviceType: api.matter!.deviceTypes.OnOffLight,
@@ -322,6 +357,10 @@ export type MatterServerState = 'off' | 'starting' | 'ready' | 'failed' | 'stopp
  *     context: {},
  *     clusters: { onOff: { onOff: false } },
  *   }])
+ *   // One accessory that is refused gives no error: it is in this list
+ *   for (const { displayName, reason } of result?.failed ?? []) {
+ *     log.warn(`${displayName} was not registered: ${reason}`)
+ *   }
  * } catch (error) {
  *   log.error('Could not register the Matter accessory:', error)
  * }
@@ -476,8 +515,12 @@ export interface MatterAPI {
   /**
    * Register Matter platform accessories
    *
-   * Returns a promise that resolves when all accessories are fully registered and ready for state updates.
-   * This is especially important for external accessories (like robot vacuums) which require additional setup time.
+   * Returns a promise that resolves when Homebridge is done with every accessory of the call. The ones that are
+   * registered are then ready for state updates. This is especially important for external accessories (like robot
+   * vacuums) which require additional setup time.
+   *
+   * A promise that resolves does not say that every accessory is registered. The result does: its `failed` list
+   * names each accessory that is not, with the reason. The list is empty when all went well.
    *
    * Unlike HAP, register every accessory on every start, including the ones handed to
    * `configureMatterAccessory()` from the cache. Handlers are functions and cannot be cached,
@@ -490,14 +533,27 @@ export interface MatterAPI {
    * the current state of a restored accessory, call `updateAccessoryState()` once this promise
    * resolves (#4015).
    *
-   * An accessory that can not be registered is logged and skipped, and the promise still
-   * resolves (HAP throws for a bad accessory). That is so for one that fails the checks here
-   * (`UUID`, `displayName`, `deviceType`, `manufacturer`, `model` and `serialNumber` are all
-   * required, and none has a default as in HAP) and for one the bridge refuses (a UUID that is
-   * already registered, a value Matter does not allow). The other accessories of the call are
-   * registered. The promise is rejected only when nothing can be registered at all: when it is
-   * called before Homebridge has finished launching, or when the Matter server of the bridge
-   * did not start.
+   * An accessory that can not be registered is logged, skipped and put in the `failed` list, and
+   * the promise still resolves (HAP throws for a bad accessory). The other accessories of the
+   * call are registered. That is so for an accessory that:
+   * - fails the checks here: `UUID`, `displayName`, `deviceType`, `manufacturer`, `model` and
+   *   `serialNumber` are all required, and none has a default as in HAP
+   * - the bridge refuses: a UUID that is already registered, a value Matter does not allow
+   * - has its own server (a robot vacuum), and that server can not be started
+   * - belongs on the bridge, while this bridge only publishes accessories on their own (see
+   *   {@link API.isMatterExternalsOnly})
+   *
+   * The promise is rejected when the call itself can not be served: when it is called before
+   * Homebridge has finished launching, when Matter is not enabled for the bridge, or when the
+   * Matter server of the bridge failed to start, is still starting or has stopped. So keep the
+   * `try`/`catch`. See {@link API.getMatterServerState} to know this before the call.
+   *
+   * The result is about this moment. The Matter server of a child bridge goes on the network
+   * after the registrations, and any server can stop later: `getMatterServerState()` tells that.
+   *
+   * The result is there since 2.6.1. An older Homebridge resolves with `undefined`, also when an
+   * accessory was not registered, so read the list as `result?.failed`. That is also why the type
+   * has `void` in it: a plugin's own stand-in for this method that gives nothing still fits.
    *
    * A `RoboticVacuumCleaner` is not added to the bridge. It is published on its own, with its
    * own pairing code in the log, because controllers want it that way. There is no method to
@@ -510,8 +566,33 @@ export interface MatterAPI {
    * @param pluginIdentifier - The plugin identifier (e.g., 'homebridge-example')
    * @param platformName - The platform name (e.g., 'ExamplePlatform')
    * @param accessories - Array of Matter accessories to register
+   * @returns the accessories that were not registered, see {@link MatterRegistrationResult}
+   *
+   * @example
+   * ```typescript
+   * // One by one, for accessories on the bridge. (A robot vacuum has its own server, so do not
+   * // skip it because of the state of the bridge's server.)
+   * for (const device of devices) {
+   *   const state = api.getMatterServerState?.()
+   *   if (state === 'failed' || state === 'stopped') {
+   *     log.warn('The Matter server is not running, so the other devices are not added.')
+   *     break
+   *   }
+   *   try {
+   *     const accessory = toMatterAccessory(device) // your own function
+   *     const result = await api.matter!.registerPlatformAccessories('homebridge-example', 'Example', [accessory])
+   *     for (const { displayName, reason } of result?.failed ?? []) {
+   *       log.warn(`${displayName} was not added to Matter: ${reason}`)
+   *     }
+   *   } catch (error) {
+   *     // The call was refused, for example because the server stopped just now
+   *     log.error('Could not register the Matter accessories:', error)
+   *     break
+   *   }
+   * }
+   * ```
    */
-  registerPlatformAccessories: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[]) => Promise<void>
+  registerPlatformAccessories: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[]) => Promise<MatterRegistrationResult | void>
 
   /**
    * Update the name, device information and context of Matter platform accessories
@@ -746,6 +827,9 @@ export interface API {
    * and keeps running. Your own code still stops at that call, so what comes
    * after it is not done.
    *
+   * A single accessory that can not be registered gives no rejection. It is in the result of
+   * {@link MatterAPI.registerPlatformAccessories}.
+   *
    * To find out before the set-up work that the Matter server did not start, see
    * {@link getMatterServerState}. The `try`/`catch` is still needed with it.
    *
@@ -928,9 +1012,9 @@ export interface API {
 
 // eslint-disable-next-line ts/no-unsafe-declaration-merging
 export declare interface HomebridgeAPI {
-  on: ((event: 'didFinishLaunching', listener: () => void) => this) & ((event: 'shutdown', listener: () => void) => this) & ((event: InternalAPIEvent.REGISTER_ACCESSORY, listener: (accessoryName: AccessoryName, accessoryConstructor: AccessoryPluginConstructor, pluginIdentifier?: PluginIdentifier) => void) => this) & ((event: InternalAPIEvent.REGISTER_PLATFORM, listener: (platformName: PlatformName, platformConstructor: PlatformPluginConstructor, pluginIdentifier?: PluginIdentifier) => void) => this) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.REGISTER_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.UPDATE_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, listener: (accessories: MatterAccessory[], registrationId: string) => void) => this) & ((event: InternalAPIEvent.REGISTER_MATTER_PLATFORM_ACCESSORIES, listener: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UPDATE_MATTER_PLATFORM_ACCESSORIES, listener: (accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_MATTER_PLATFORM_ACCESSORIES, listener: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_EXTERNAL_MATTER_ACCESSORIES, listener: (accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UPDATE_MATTER_ACCESSORY_STATE, listener: (uuid: string, cluster: string, attributes: Record<string, unknown>, partId?: string, track?: MatterWorkTracker) => void) => this)
+  on: ((event: 'didFinishLaunching', listener: () => void) => this) & ((event: 'shutdown', listener: () => void) => this) & ((event: InternalAPIEvent.REGISTER_ACCESSORY, listener: (accessoryName: AccessoryName, accessoryConstructor: AccessoryPluginConstructor, pluginIdentifier?: PluginIdentifier) => void) => this) & ((event: InternalAPIEvent.REGISTER_PLATFORM, listener: (platformName: PlatformName, platformConstructor: PlatformPluginConstructor, pluginIdentifier?: PluginIdentifier) => void) => this) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.REGISTER_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.UPDATE_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_PLATFORM_ACCESSORIES, listener: (accessories: PlatformAccessory[]) => void) => this) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, listener: (accessories: MatterAccessory[], registrationId: string) => void) => this) & ((event: InternalAPIEvent.REGISTER_MATTER_PLATFORM_ACCESSORIES, listener: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker<MatterRegistrationFailure[]>) => void) => this) & ((event: InternalAPIEvent.UPDATE_MATTER_PLATFORM_ACCESSORIES, listener: (accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_MATTER_PLATFORM_ACCESSORIES, listener: (pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UNREGISTER_EXTERNAL_MATTER_ACCESSORIES, listener: (accessories: MatterAccessory[], track?: MatterWorkTracker) => void) => this) & ((event: InternalAPIEvent.UPDATE_MATTER_ACCESSORY_STATE, listener: (uuid: string, cluster: string, attributes: Record<string, unknown>, partId?: string, track?: MatterWorkTracker) => void) => this)
 
-  emit: ((event: 'didFinishLaunching') => boolean) & ((event: 'shutdown') => boolean) & ((event: InternalAPIEvent.REGISTER_ACCESSORY, accessoryName: AccessoryName, accessoryConstructor: AccessoryPluginConstructor, pluginIdentifier?: PluginIdentifier) => boolean) & ((event: InternalAPIEvent.REGISTER_PLATFORM, platformName: PlatformName, platformConstructor: PlatformPluginConstructor, pluginIdentifier?: PluginIdentifier) => boolean) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.REGISTER_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.UPDATE_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.UNREGISTER_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, accessories: MatterAccessory[], registrationId: string) => boolean) & ((event: InternalAPIEvent.REGISTER_MATTER_PLATFORM_ACCESSORIES, pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UPDATE_MATTER_PLATFORM_ACCESSORIES, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UNREGISTER_MATTER_PLATFORM_ACCESSORIES, pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UNREGISTER_EXTERNAL_MATTER_ACCESSORIES, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UPDATE_MATTER_ACCESSORY_STATE, uuid: string, cluster: string, attributes: Record<string, unknown>, partId?: string, track?: MatterWorkTracker) => boolean)
+  emit: ((event: 'didFinishLaunching') => boolean) & ((event: 'shutdown') => boolean) & ((event: InternalAPIEvent.REGISTER_ACCESSORY, accessoryName: AccessoryName, accessoryConstructor: AccessoryPluginConstructor, pluginIdentifier?: PluginIdentifier) => boolean) & ((event: InternalAPIEvent.REGISTER_PLATFORM, platformName: PlatformName, platformConstructor: PlatformPluginConstructor, pluginIdentifier?: PluginIdentifier) => boolean) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.REGISTER_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.UPDATE_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.UNREGISTER_PLATFORM_ACCESSORIES, accessories: PlatformAccessory[]) => boolean) & ((event: InternalAPIEvent.PUBLISH_EXTERNAL_MATTER_ACCESSORIES, accessories: MatterAccessory[], registrationId: string) => boolean) & ((event: InternalAPIEvent.REGISTER_MATTER_PLATFORM_ACCESSORIES, pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker<MatterRegistrationFailure[]>) => boolean) & ((event: InternalAPIEvent.UPDATE_MATTER_PLATFORM_ACCESSORIES, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UNREGISTER_MATTER_PLATFORM_ACCESSORIES, pluginIdentifier: PluginIdentifier, platformName: PlatformName, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UNREGISTER_EXTERNAL_MATTER_ACCESSORIES, accessories: MatterAccessory[], track?: MatterWorkTracker) => boolean) & ((event: InternalAPIEvent.UPDATE_MATTER_ACCESSORY_STATE, uuid: string, cluster: string, attributes: Record<string, unknown>, partId?: string, track?: MatterWorkTracker) => boolean)
 }
 
 // eslint-disable-next-line ts/no-unsafe-declaration-merging
@@ -975,7 +1059,7 @@ export class HomebridgeAPI extends EventEmitter implements API {
    * Map of registration ID to resolve function
    * @internal
    */
-  private _pendingExternalRegistrations: Map<string, () => void> = new Map()
+  private _pendingExternalRegistrations: Map<string, (failed: MatterRegistrationFailure[]) => void> = new Map()
 
   /**
    * Lazy-loaded Matter API implementation
@@ -1117,19 +1201,21 @@ export class HomebridgeAPI extends EventEmitter implements API {
    * Called by MatterAPIImpl before it asks the manager to publish the accessories
    * @internal
    */
-  _addPendingExternalRegistration(registrationId: string, resolve: () => void): void {
+  _addPendingExternalRegistration(registrationId: string, resolve: (failed: MatterRegistrationFailure[]) => void): void {
     this._pendingExternalRegistrations.set(registrationId, resolve)
   }
 
   /**
    * Internal method to resolve pending external accessory registrations
-   * Called by MatterBridgeManager when external accessories finish publishing
+   * Called by the Matter manager of the bridge when external accessories finish publishing
+   * @param registrationId - the id that came with the publish event
+   * @param failed - the accessories of the registration that were not published
    * @internal
    */
-  _resolveExternalRegistration(registrationId: string): void {
+  _resolveExternalRegistration(registrationId: string, failed: MatterRegistrationFailure[]): void {
     const resolve = this._pendingExternalRegistrations.get(registrationId)
     if (resolve) {
-      resolve()
+      resolve(failed)
       this._pendingExternalRegistrations.delete(registrationId)
     }
   }
