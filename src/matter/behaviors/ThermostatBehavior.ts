@@ -11,7 +11,7 @@ import { ThermostatServer } from '@matter/main/behaviors/thermostat'
 
 import { registryOf } from './EndpointContext.js'
 import { isPluginUpdate } from './pluginUpdates.js'
-import { revertFailedChange } from './revertFailedChange.js'
+import { confirmChange, revertFailedChange } from './revertFailedChange.js'
 import { lockStateForWrite } from './stateLock.js'
 
 /**
@@ -107,6 +107,7 @@ export class HomebridgeThermostatServer extends ThermostatServer {
     // The plugin reported this change itself (updateAccessoryState): its
     // device is already there, so there is nothing to ask the plugin for.
     if (isPluginUpdate(this.endpoint, 'thermostat', 'systemMode', value)) {
+      confirmChange(this.endpoint, 'thermostat', 'systemMode', value)
       return
     }
 
@@ -118,14 +119,15 @@ export class HomebridgeThermostatServer extends ThermostatServer {
         'systemModeChange',
         { systemMode: value, oldSystemMode: oldValue },
       )
+      confirmChange(this.endpoint, 'thermostat', 'systemMode', value)
 
       // Sync state to cache
       registry.syncStateToCache(endpointId, 'thermostat', { systemMode: value })
     } catch (error) {
       // The write is already accepted, so an error can not refuse it any more:
-      // put the old value back, so controllers show what the device really does.
-      await revertFailedChange(this.endpoint, 'thermostat', 'systemMode', value, oldValue, error)
-      registry.syncStateToCache(endpointId, 'thermostat', { systemMode: oldValue })
+      // put back the value the device holds, so controllers show what it really does.
+      const held = await revertFailedChange(this.endpoint, 'thermostat', 'systemMode', value, oldValue, error)
+      registry.syncStateToCache(endpointId, 'thermostat', { systemMode: held })
     }
   }
 
@@ -157,6 +159,7 @@ export class HomebridgeThermostatServer extends ThermostatServer {
     // The plugin reported this change itself (updateAccessoryState): its
     // device is already there, so there is nothing to ask the plugin for.
     if (isPluginUpdate(this.endpoint, 'thermostat', attribute, value)) {
+      confirmChange(this.endpoint, 'thermostat', attribute, value)
       return
     }
 
@@ -168,14 +171,15 @@ export class HomebridgeThermostatServer extends ThermostatServer {
         `${attribute}Change`,
         { [attribute]: value, [oldName]: oldValue },
       )
+      confirmChange(this.endpoint, 'thermostat', attribute, value)
 
       // Sync state to cache
       registry.syncStateToCache(endpointId, 'thermostat', { [attribute]: value })
     } catch (error) {
       // The write is already accepted, so an error can not refuse it any more:
-      // put the old value back, so controllers show what the device really does.
-      await revertFailedChange(this.endpoint, 'thermostat', attribute, value, oldValue, error)
-      registry.syncStateToCache(endpointId, 'thermostat', { [attribute]: oldValue })
+      // put back the value the device holds, so controllers show what it really does.
+      const held = await revertFailedChange(this.endpoint, 'thermostat', attribute, value, oldValue, error)
+      registry.syncStateToCache(endpointId, 'thermostat', { [attribute]: held })
     }
   }
 

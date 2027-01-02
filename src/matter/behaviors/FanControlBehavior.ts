@@ -8,7 +8,7 @@ import { FanControlServer } from '@matter/main/behaviors/fan-control'
 
 import { registryOf } from './EndpointContext.js'
 import { isPluginUpdate } from './pluginUpdates.js'
-import { revertFailedChange } from './revertFailedChange.js'
+import { confirmChange, revertFailedChange } from './revertFailedChange.js'
 
 /**
  * Custom FanControl Server that calls plugin handlers
@@ -31,6 +31,7 @@ export class HomebridgeFanControlServer extends FanControlServer {
     // The plugin reported this change itself (updateAccessoryState): its
     // device is already there, so there is nothing to ask the plugin for.
     if (isPluginUpdate(this.endpoint, 'fanControl', 'fanMode', value)) {
+      confirmChange(this.endpoint, 'fanControl', 'fanMode', value)
       return
     }
 
@@ -42,6 +43,7 @@ export class HomebridgeFanControlServer extends FanControlServer {
         'fanModeChange',
         { fanMode: value, oldFanMode: oldValue },
       )
+      confirmChange(this.endpoint, 'fanControl', 'fanMode', value)
 
       // Sync state to cache: only the attribute that changed. Matter does
       // not tie the mode and the speed together (turning the fan off leaves
@@ -49,9 +51,9 @@ export class HomebridgeFanControlServer extends FanControlServer {
       registry.syncStateToCache(endpointId, 'fanControl', { fanMode: value })
     } catch (error) {
       // The write is already accepted, so an error can not refuse it any more:
-      // put the old value back, so controllers show what the device really does.
-      await revertFailedChange(this.endpoint, 'fanControl', 'fanMode', value, oldValue, error)
-      registry.syncStateToCache(endpointId, 'fanControl', { fanMode: oldValue })
+      // put back the value the device holds, so controllers show what it really does.
+      const held = await revertFailedChange(this.endpoint, 'fanControl', 'fanMode', value, oldValue, error)
+      registry.syncStateToCache(endpointId, 'fanControl', { fanMode: held })
     }
   }
 
@@ -62,6 +64,7 @@ export class HomebridgeFanControlServer extends FanControlServer {
     // The plugin reported this change itself (updateAccessoryState): its
     // device is already there, so there is nothing to ask the plugin for.
     if (isPluginUpdate(this.endpoint, 'fanControl', 'percentSetting', value)) {
+      confirmChange(this.endpoint, 'fanControl', 'percentSetting', value)
       return
     }
 
@@ -73,15 +76,16 @@ export class HomebridgeFanControlServer extends FanControlServer {
         'percentSettingChange',
         { percentSetting: value, oldPercentSetting: oldValue },
       )
+      confirmChange(this.endpoint, 'fanControl', 'percentSetting', value)
 
       // Sync state to cache: only the attribute that changed. The current
       // speed and the mode are the plugin's to report (updateAccessoryState).
       registry.syncStateToCache(endpointId, 'fanControl', { percentSetting: value })
     } catch (error) {
       // The write is already accepted, so an error can not refuse it any more:
-      // put the old value back, so controllers show what the device really does.
-      await revertFailedChange(this.endpoint, 'fanControl', 'percentSetting', value, oldValue, error)
-      registry.syncStateToCache(endpointId, 'fanControl', { percentSetting: oldValue })
+      // put back the value the device holds, so controllers show what it really does.
+      const held = await revertFailedChange(this.endpoint, 'fanControl', 'percentSetting', value, oldValue, error)
+      registry.syncStateToCache(endpointId, 'fanControl', { percentSetting: held })
     }
   }
 }

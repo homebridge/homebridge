@@ -188,7 +188,7 @@ export class StateManager {
           } else {
             const updateObject = { [cluster]: attributes }
             const noted = options.callHandlers
-              ? []
+              ? {}
               : notePluginUpdate(targetEndpoint, cluster, attributes, (targetEndpoint.state as Record<string, Record<string, unknown> | undefined>)[cluster])
             try {
               await targetEndpoint.set(updateObject)

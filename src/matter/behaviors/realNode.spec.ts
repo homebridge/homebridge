@@ -1207,6 +1207,165 @@ describe('an attribute-change handler that fails, on a real node', () => {
     expect(calls).toHaveLength(2)
     expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
   })
+
+  describe('with a second change while the handler of the first one runs', () => {
+    const fanState = {
+      fanMode: 0,
+      fanModeSequence: 0,
+      percentSetting: 0,
+      percentCurrent: 0,
+    }
+
+    /** A handler that takes a moment, and fails for the values it is told to. */
+    function slow(calls: unknown[], fails: (value: number) => boolean, attribute: string) {
+      return async (request: unknown) => {
+        const value = (request as Record<string, number>)[attribute]
+        calls.push(value)
+        await new Promise(resolve => setTimeout(resolve, 20))
+        if (fails(value)) {
+          throw new Error('device offline')
+        }
+      }
+    }
+
+    /** Wait until the handler has not been called for a while, so a loop of calls shows. */
+    async function quiet(calls: unknown[]): Promise<void> {
+      let seen = -1
+      for (let round = 0; round < 10 && seen !== calls.length; round++) {
+        seen = calls.length
+        await new Promise(resolve => setTimeout(resolve, 150))
+      }
+    }
+
+    it('calls a fan handler that keeps failing once per request, and ends on the value the device holds', async () => {
+      const calls: unknown[] = []
+      const endpoint = await register({
+        deviceType: deviceTypes.Fan,
+        clusters: { fanControl: fanState },
+        handlers: {
+          fanControl: {
+            fanModeChange: slow(calls, () => true, 'fanMode'),
+          },
+        },
+      })
+
+      await write(endpoint, {
+        fanControl: { fanMode: 1 },
+      })
+      await write(endpoint, {
+        fanControl: { fanMode: 3 },
+      })
+      await quiet(calls)
+
+      // not again and again for the values that were put back
+      expect(calls).toEqual([1, 3])
+      // the device never left 0: not 1, the old value of the second change
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(0)
+      expect(accessories.get('test-uuid')?.clusters?.fanControl).toMatchObject({ fanMode: 0 })
+    })
+
+    it('calls a thermostat handler that keeps failing once per request, and ends on the value the device holds', async () => {
+      const calls: unknown[] = []
+      const endpoint = await register({
+        deviceType: deviceTypes.Thermostat,
+        clusters: { thermostat: thermostatState },
+        handlers: {
+          thermostat: {
+            systemModeChange: slow(calls, () => true, 'systemMode'),
+          },
+        },
+      })
+
+      await write(endpoint, {
+        thermostat: { systemMode: 4 },
+      })
+      await write(endpoint, {
+        thermostat: { systemMode: 3 },
+      })
+      await quiet(calls)
+
+      expect(calls).toEqual([4, 3])
+      expect(stateOf(endpoint, 'thermostat').systemMode).toBe(0)
+    })
+
+    it('keeps a second change that worked when the first one failed', async () => {
+      const calls: unknown[] = []
+      const endpoint = await register({
+        deviceType: deviceTypes.Fan,
+        clusters: { fanControl: fanState },
+        handlers: {
+          fanControl: {
+            fanModeChange: slow(calls, value => value === 1, 'fanMode'),
+          },
+        },
+      })
+
+      await write(endpoint, {
+        fanControl: { fanMode: 1 },
+      })
+      await write(endpoint, {
+        fanControl: { fanMode: 3 },
+      })
+      await quiet(calls)
+
+      expect(calls).toEqual([1, 3])
+      // the device is at 3: the failed first change must not put 0 back over it
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(3)
+      expect(accessories.get('test-uuid')?.clusters?.fanControl).toMatchObject({ fanMode: 3 })
+    })
+
+    it('puts back the value of a first change that worked when the second one fails', async () => {
+      const calls: unknown[] = []
+      const endpoint = await register({
+        deviceType: deviceTypes.Fan,
+        clusters: { fanControl: fanState },
+        handlers: {
+          fanControl: {
+            fanModeChange: slow(calls, value => value === 3, 'fanMode'),
+          },
+        },
+      })
+
+      await write(endpoint, {
+        fanControl: { fanMode: 1 },
+      })
+      await write(endpoint, {
+        fanControl: { fanMode: 3 },
+      })
+      await quiet(calls)
+
+      expect(calls).toEqual([1, 3])
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(1)
+    })
+
+    it('puts back the value the plugin reported last, not an older one', async () => {
+      const calls: unknown[] = []
+      const endpoint = await register({
+        deviceType: deviceTypes.Fan,
+        clusters: { fanControl: fanState },
+        handlers: {
+          fanControl: {
+            fanModeChange: slow(calls, () => true, 'fanMode'),
+          },
+        },
+      })
+
+      // a first failure, so a value is remembered as the one the device holds
+      await write(endpoint, {
+        fanControl: { fanMode: 3 },
+      })
+      await quiet(calls)
+      // the device was switched by hand, and the plugin reports it
+      await stateManager.updateAccessoryState('test-uuid', 'fanControl', { fanMode: 2 })
+      await write(endpoint, {
+        fanControl: { fanMode: 1 },
+      })
+      await quiet(calls)
+
+      expect(calls).toEqual([3, 1])
+      expect(stateOf(endpoint, 'fanControl').fanMode).toBe(2)
+    })
+  })
 })
 
 describe('a closure on a real node', () => {
