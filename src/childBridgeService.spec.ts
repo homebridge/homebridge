@@ -2,6 +2,7 @@
 
 import { fork as forkMock } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import process from 'node:process'
 
 import fs from 'fs-extra'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -249,6 +250,44 @@ describe('childBridgeService', () => {
   })
 
   describe('child process IPC message handling', () => {
+    it.each([
+      ChildProcessMessageEventType.LOADED,
+      ChildProcessMessageEventType.STATUS_UPDATE,
+      ChildProcessMessageEventType.MATTER_EVENT,
+    ])('ignores a %s message with no data, and carries on with the next message', (id) => {
+      const { service } = buildService()
+      service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      service.start()
+      const child = childProcesses.list[0]
+      const error = vi.spyOn((service as any).log, 'error').mockImplementation(() => {})
+
+      // thrown from here, it is an uncaught exception that stops the main bridge
+      expect(() => child.emit('message', { id })).not.toThrow()
+
+      expect(error).toHaveBeenCalledExactlyOnceWith('Ignoring a message from the child bridge that could not be handled:', expect.any(String))
+      child.emit('message', { id: ChildProcessMessageEventType.READY })
+      expect(child.sentMessages.find(m => m.id === ChildProcessMessageEventType.LOAD)).toBeDefined()
+    })
+
+    it('ignores a port request with no data', async () => {
+      const { service } = buildService()
+      service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      service.start()
+      const child = childProcesses.list[0]
+      const error = vi.spyOn((service as any).log, 'error').mockImplementation(() => {})
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        child.emit('message', { id: ChildProcessMessageEventType.PORT_REQUEST })
+        await new Promise(resolve => setImmediate(resolve))
+
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(error).toHaveBeenCalledExactlyOnceWith('Ignoring a port request from the child bridge that could not be handled:', expect.any(String))
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
     it('on READY, sends LOAD message back to the child', () => {
       const { service } = buildService()
       service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)

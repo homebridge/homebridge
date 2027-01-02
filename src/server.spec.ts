@@ -1378,6 +1378,98 @@ describe('server', () => {
     })
 
     it.each([
+      {
+        what: 'a bridge username that is a number',
+        request: {
+          uuid: 'u',
+          cluster: 'onOff',
+          attributes: { onOff: true },
+          bridgeUsername: 5,
+          correlationId: 'c-1',
+        },
+      },
+      {
+        what: 'a uuid that is an object',
+        request: {
+          uuid: { id: 1 },
+          cluster: 'onOff',
+          attributes: { onOff: true },
+          correlationId: 'c-1',
+        },
+      },
+      {
+        what: 'attributes that are a text',
+        request: {
+          uuid: 'u',
+          cluster: 'onOff',
+          attributes: 'on',
+          correlationId: 'c-1',
+        },
+      },
+    ])('answers a Matter control request with $what with a failure, and keeps running', async ({ request }) => {
+      const { server } = serverWithChildBridge()
+      const sent = vi.spyOn(server.ipcService, 'sendMessage').mockImplementation(() => {})
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        server.ipcService.emit('matterAccessoryControl', request)
+        await new Promise(resolve => setImmediate(resolve))
+
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(sent).toHaveBeenCalledExactlyOnceWith('matterEvent', {
+          type: 'accessoryControlResponse',
+          correlationId: 'c-1',
+          data: {
+            success: false,
+            error: expect.stringContaining('Parameters of the wrong type'),
+          },
+        })
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
+    it('answers with a failure when the handling of a Matter control request throws', async () => {
+      const { server } = serverWithChildBridge()
+      const sent = vi.spyOn(server.ipcService, 'sendMessage').mockImplementation(() => {})
+      vi.spyOn(server, 'handleMatterAccessoryControl').mockRejectedValue(new Error('not as expected'))
+      server.ipcService.removeAllListeners('matterAccessoryControl')
+      server.initializeIpcEventHandlers()
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        server.ipcService.emit('matterAccessoryControl', { correlationId: 'c-2' })
+        await new Promise(resolve => setImmediate(resolve))
+
+        expect(unhandled).not.toHaveBeenCalled()
+        expect(sent).toHaveBeenCalledWith('matterEvent', {
+          type: 'accessoryControlResponse',
+          correlationId: 'c-2',
+          data: { success: false, error: 'not as expected' },
+        })
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
+    it('keeps running when a request for the Matter accessories can not be answered', async () => {
+      const { server } = serverWithChildBridge()
+      vi.spyOn(server, 'handleGetMatterAccessories').mockRejectedValue(new Error('not as expected'))
+      server.ipcService.removeAllListeners('getMatterAccessories')
+      server.initializeIpcEventHandlers()
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        server.ipcService.emit('getMatterAccessories', { bridgeUsername: 5 })
+        await new Promise(resolve => setImmediate(resolve))
+
+        expect(unhandled).not.toHaveBeenCalled()
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
+    it.each([
       { username: '0E:11:22:33:44:99', what: 'a username no child bridge has' },
       { username: 5, what: 'a number' },
       { username: undefined, what: 'nothing' },

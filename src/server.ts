@@ -886,8 +886,14 @@ export class Server {
       this.handleStopMatterMonitoring(data)
     })
 
+    // The two requests below are answered by async code. A request that is
+    // not as expected (a bridge username that is a number, say) makes it
+    // throw, and with nothing to catch it that is an unhandled rejection:
+    // one odd message from the parent process stopped Homebridge.
     this.ipcService.on(IpcIncomingEvent.GET_MATTER_ACCESSORIES, (data) => {
-      void this.handleGetMatterAccessories(data)
+      this.handleGetMatterAccessories(data).catch((error: unknown) => {
+        matterLogger.error(`Could not answer a request for the Matter accessories: ${errorMessage(error)}`)
+      })
     })
 
     this.ipcService.on(IpcIncomingEvent.GET_MATTER_ACCESSORY_INFO, (data) => {
@@ -895,7 +901,13 @@ export class Server {
     })
 
     this.ipcService.on(IpcIncomingEvent.MATTER_ACCESSORY_CONTROL, (data) => {
-      void this.handleMatterAccessoryControl(data)
+      this.handleMatterAccessoryControl(data).catch((error: unknown) => {
+        matterLogger.error(`Could not handle a Matter control request: ${errorMessage(error)}`)
+        this.sendMatterControlResponse({
+          success: false,
+          error: errorMessage(error),
+        }, data?.correlationId)
+      })
     })
   }
 
@@ -1324,6 +1336,19 @@ export class Server {
       this.sendMatterControlResponse({
         success: false,
         error: 'Missing required parameters',
+      }, correlationId)
+      return
+    }
+
+    // The request comes from another process: what it holds is checked, not only that it is there
+    const wrongType = typeof data.uuid !== 'string' || typeof data.cluster !== 'string' || typeof data.attributes !== 'object'
+      || (data.bridgeUsername !== undefined && data.bridgeUsername !== null && typeof data.bridgeUsername !== 'string')
+      || (data.partId !== undefined && data.partId !== null && typeof data.partId !== 'string')
+    if (wrongType) {
+      matterLogger.error('Parameters of the wrong type for Matter control')
+      this.sendMatterControlResponse({
+        success: false,
+        error: 'Parameters of the wrong type: uuid, cluster, bridgeUsername and partId are texts, attributes is an object',
       }, correlationId)
       return
     }

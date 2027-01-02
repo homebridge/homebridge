@@ -32,6 +32,7 @@ import { IpcOutgoingEvent } from './ipcService.js'
 import { Logger } from './logger.js'
 import { shouldStartMatterServer, stripMatterExternalsOnlyForAccessory, validateMatterExternalsOnly } from './matter/config.js'
 import { User } from './user.js'
+import { errorMessage } from './util/errorMessage.js'
 import { validatePin } from './util/pin.js'
 import { readBridgePort } from './util/port.js'
 
@@ -524,7 +525,7 @@ export class ChildBridgeService {
     })
 
     // handle incoming ipc messages from the child process
-    this.child.on('message', (message: ChildProcessMessage) => {
+    const handleMessage = (message: ChildProcessMessage): void => {
       if (!message || typeof message !== 'object' || !message.id) {
         return
       }
@@ -564,7 +565,9 @@ export class ChildBridgeService {
           break
         }
         case ChildProcessMessageEventType.PORT_REQUEST: {
-          void this.handlePortRequest(message.data)
+          this.handlePortRequest(message.data).catch((error: unknown) => {
+            this.log.error('Ignoring a port request from the child bridge that could not be handled:', errorMessage(error))
+          })
           break
         }
         case ChildProcessMessageEventType.RELEASE_MATTER_PORT: {
@@ -647,6 +650,17 @@ export class ChildBridgeService {
           }
           break
         }
+      }
+    }
+    // The child runs a plugin, and a child bridge is there so that what goes
+    // wrong in it stays in it. A message that is not as expected (one with no
+    // data, say) threw in this listener, which is an uncaught exception in
+    // the main process: it stopped the main bridge and every other plugin.
+    this.child.on('message', (message: ChildProcessMessage) => {
+      try {
+        handleMessage(message)
+      } catch (error: unknown) {
+        this.log.error('Ignoring a message from the child bridge that could not be handled:', errorMessage(error))
       }
     })
   }

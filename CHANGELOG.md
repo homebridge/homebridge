@@ -31,6 +31,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - test: do not fail the real node tests on a slow machine, and cover the teardown, forced exit and failed start of the cli
 - fix: keep an accessory in homekit when a plugin gives a new object for it in updatePlatformAccessories
 - fix: say in the log when insecure mode is on, and say in the help what it allows
+- fix: keep the main bridge running when a child bridge or the parent process sends a message that is not as expected
 
 ### Homebridge Dependencies
 
