@@ -1,6 +1,7 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import process from 'node:process'
 
 import fs from 'fs-extra'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -48,6 +49,45 @@ describe('storageService', () => {
       expect(to).toBe(join(directory, 'item'))
       expect(from).toBe(join(directory, '.item.tmp'))
       expect(readdirSync(directory)).toEqual(['item'])
+    })
+
+    // Windows has no such file modes
+    describe.skipIf(process.platform === 'win32')('the mode of the file', () => {
+      const mode = (name: string) => statSync(join(directory, name)).mode & 0o777
+
+      it('lets only the user that runs Homebridge read a new item', () => {
+        storage.setItemSync('cachedAccessories', data)
+
+        expect(mode('cachedAccessories')).toBe(0o600)
+      })
+
+      it('takes the access of other users away from an item an older version wrote', () => {
+        writeFileSync(join(directory, 'cachedAccessories'), '[]', { mode: 0o644 })
+        chmodSync(join(directory, 'cachedAccessories'), 0o644)
+
+        storage.setItemSync('cachedAccessories', data)
+
+        expect(mode('cachedAccessories')).toBe(0o600)
+      })
+
+      it('does so when a temporary file was left behind by an earlier run', () => {
+        writeFileSync(join(directory, '.cachedAccessories.tmp'), 'half', { mode: 0o644 })
+        chmodSync(join(directory, '.cachedAccessories.tmp'), 0o644)
+
+        storage.setItemSync('cachedAccessories', data)
+
+        expect(mode('cachedAccessories')).toBe(0o600)
+      })
+
+      it('does so when the temporary file can not take the place of the item', () => {
+        vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+          throw new Error('EPERM')
+        })
+
+        storage.setItemSync('cachedAccessories', data)
+
+        expect(mode('cachedAccessories')).toBe(0o600)
+      })
     })
 
     it('keeps the old content in full when the write fails part way', () => {

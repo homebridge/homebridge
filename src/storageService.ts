@@ -2,6 +2,14 @@ import { resolve } from 'node:path'
 
 import fs from 'fs-extra'
 
+/**
+ * The mode of the files written here: for the user that runs Homebridge only.
+ * An item can hold what a plugin keeps in the context of an accessory, and
+ * that is often a token or a password. With the default mode every other
+ * user of the computer could read it.
+ */
+const PRIVATE_FILE_MODE = 0o600
+
 export class StorageService {
   constructor(
     public baseDirectory: string,
@@ -30,6 +38,7 @@ export class StorageService {
    * takes the place of the item with a rename. Writing straight to the item
    * left half a file behind when Homebridge (or the power) stopped mid-write.
    * The content is byte for byte what `fs.writeJsonSync` wrote before.
+   * The file can be read and written by the user that runs Homebridge only.
    */
   public setItemSync(itemName: string, data: object): void {
     const filePath = resolve(this.baseDirectory, itemName)
@@ -37,8 +46,10 @@ export class StorageService {
     const content = `${JSON.stringify(data)}\n`
 
     try {
-      const file = fs.openSync(tempPath, 'w')
+      const file = fs.openSync(tempPath, 'w', PRIVATE_FILE_MODE)
       try {
+        // a temporary file left from an earlier run keeps the mode it had
+        fs.fchmodSync(file, PRIVATE_FILE_MODE)
         fs.writeFileSync(file, content)
         // on the disk before the rename, or a power cut could leave an empty file under the real name
         fs.fsyncSync(file)
@@ -56,7 +67,7 @@ export class StorageService {
       // Some systems refuse to rename over a file another program has open.
       // Writing the item directly, as before, is better than not saving.
       fs.removeSync(tempPath)
-      fs.writeFileSync(filePath, content)
+      fs.writeFileSync(filePath, content, { mode: PRIVATE_FILE_MODE })
     }
   }
 

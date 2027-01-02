@@ -302,7 +302,7 @@ export class MatterAccessoryCache {
       // Ensure directory exists (only check once, not on every save)
       if (!this.directoryEnsured) {
         const directory = dirname(this.cacheFilePath)
-        await mkdir(directory, { recursive: true })
+        await mkdir(directory, { recursive: true, mode: 0o700 })
         this.directoryEnsured = true
         log.debug(`Cache directory ensured: ${directory}`)
       }
@@ -326,7 +326,8 @@ export class MatterAccessoryCache {
         serialized = writable
         contents = JSON.stringify(serialized, null, 2)
       }
-      await writeFile(tempFilePath, contents, 'utf-8')
+      // For the user that runs Homebridge only: a context often holds a token or a password of a plugin
+      await writeFile(tempFilePath, contents, { encoding: 'utf-8', mode: 0o600 })
 
       // Atomically move temp file to final location
       await rename(tempFilePath, this.cacheFilePath)

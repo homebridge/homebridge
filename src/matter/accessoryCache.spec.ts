@@ -505,7 +505,7 @@ describe('matterAccessoryCache', () => {
       expect(mockedWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('.tmp'),
         expect.stringContaining('"uuid": "test-uuid"'),
-        'utf-8',
+        { encoding: 'utf-8', mode: 0o600 },
       )
       expect(mockedRename).toHaveBeenCalled()
       expect(logDebugSpy).toHaveBeenCalledWith('Saved 1 Matter accessory to cache')
@@ -660,7 +660,7 @@ describe('matterAccessoryCache', () => {
 
       expect(mockedMkdir).toHaveBeenCalledWith(
         expect.stringContaining('/mock/storage/test-bridge'),
-        { recursive: true },
+        { recursive: true, mode: 0o700 },
       )
       expect(logDebugSpy).toHaveBeenCalledWith(expect.stringContaining('Cache directory ensured'))
     })
@@ -690,7 +690,7 @@ describe('matterAccessoryCache', () => {
       expect(mockedWriteFile).toHaveBeenCalledWith(
         expect.stringContaining('.tmp'),
         expect.anything(),
-        'utf-8',
+        { encoding: 'utf-8', mode: 0o600 },
       )
 
       // Then rename temp file to final location

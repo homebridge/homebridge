@@ -3,7 +3,7 @@ import type { ServerNode } from '@matter/main'
 import type { SerializedMatterAccessory } from './accessoryCache.js'
 import type { MatterAccessory } from './types.js'
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -98,6 +98,38 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
     expect(record.pid).toBe(process.pid)
     expect(record.identity).toMatch(/^(linux|ps):./)
   }, 30000)
+
+  // Windows has no such file modes
+  describe.skipIf(process.platform === 'win32')('who can read the files of a bridge', () => {
+    const mode = (path: string) => statSync(path).mode & 0o777
+
+    it('lets only the user that runs Homebridge into the folder of a new bridge, and read its cache', async () => {
+      await sessionWith('cache-private-bridge', 5610, [
+        light('private-1', {
+          context: { token: 'secret' },
+        }),
+      ])
+
+      // the folder holds the keys of the pairings and the pairing code too
+      expect(mode(bridgeFolder('cache-private-bridge'))).toBe(0o700)
+      expect(mode(cacheFile('cache-private-bridge'))).toBe(0o600)
+    }, 30000)
+
+    it('takes the access of other users away from a folder and a cache that an older version made', async () => {
+      mkdirSync(bridgeFolder('cache-older-bridge'), { recursive: true })
+      chmodSync(bridgeFolder('cache-older-bridge'), 0o755)
+      writeFileSync(cacheFile('cache-older-bridge'), '[]')
+      chmodSync(cacheFile('cache-older-bridge'), 0o644)
+
+      await sessionWith('cache-older-bridge', 5611, [
+        light('older-1'),
+      ])
+
+      expect(mode(bridgeFolder('cache-older-bridge'))).toBe(0o700)
+      expect(mode(cacheFile('cache-older-bridge'))).toBe(0o600)
+      expect(cachedUuids('cache-older-bridge')).toEqual(['older-1'])
+    }, 30000)
+  })
 
   it('writes the removal of the last accessory when the bridge stops straight after it', async () => {
     await sessionWith('cache-last-bridge', 5600, [

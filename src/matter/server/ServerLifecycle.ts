@@ -14,7 +14,7 @@ import type { CommissioningDeps, CommissioningManager } from './CommissioningMan
 import type { FabricManager } from './FabricManager.js'
 
 import { constants } from 'node:fs'
-import { access, mkdir, rename } from 'node:fs/promises'
+import { access, chmod, mkdir, rename } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import { isAbsolute, join, normalize, relative, resolve } from 'node:path'
 import process from 'node:process'
@@ -299,7 +299,13 @@ export class ServerLifecycle {
     // Create bridge-specific storage directory
     const bridgeId = config.uniqueId || 'default'
     this.matterStoragePath = join(normalizedPath, bridgeId)
-    await mkdir(this.matterStoragePath, { recursive: true })
+    // For the user that runs Homebridge only. The folder holds the keys of
+    // the pairings, the pairing code and the accessory cache, and with the
+    // default mode every other user of the computer could read them. The
+    // chmod is for a folder that an older version made; a file system that
+    // has no such modes is left as it is.
+    await mkdir(this.matterStoragePath, { recursive: true, mode: 0o700 })
+    await chmod(this.matterStoragePath, 0o700).catch(() => {})
 
     this.createEnvironment(bridgeId)
 
