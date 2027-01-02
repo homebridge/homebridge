@@ -698,8 +698,16 @@ export class Server {
         return
       }
 
+      // A second block for the main bridge, of a platform that is running on
+      // it. That is a matter of the config, and the message says so (it was
+      // reported as "likely an issue with the plugin").
+      if (!platformConfig._bridge && plugin.getActiveDynamicPlatform(PluginManager.getPlatformName(platformIdentifier))) {
+        log.error(`The platform "${platformIdentifier}" is in your config.json more than once for the main bridge, so the block at position ${index + 1} is left out. Such a platform runs once on a bridge: remove the block, or run it on a child bridge.`)
+        return
+      }
+
       try {
-        constructor = plugin.getPlatformConstructor(platformIdentifier)
+        constructor = plugin.getPlatformConstructor(platformIdentifier, Boolean(platformConfig._bridge))
       } catch (error: unknown) {
         log.error(`Error loading the platform "${platformIdentifier}" requested in your config.json at position ${index + 1} - this is likely an issue with the "${plugin.getPluginIdentifier()}" plugin.`)
         log.error(error instanceof Error

@@ -38,6 +38,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: do not tell people to paste their config.json into a website, and say so when the file can not be read
 - fix: do not say that homebridge got a sigterm after a fatal error, and end with exit code 1 when the shutdown after it takes too long
 - fix(matter): tell the ui the matter port of the main bridge when it is not set in the config
+- fix: run the same platform on the main bridge and on a child bridge whichever comes first in the config
 
 ### Homebridge Dependencies
 

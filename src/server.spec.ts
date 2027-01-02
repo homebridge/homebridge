@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { PluginType } from './api.js'
 import { Logger } from './logger.js'
+import { Plugin } from './plugin.js'
 import { PluginManager } from './pluginManager.js'
 import { Server } from './server.js'
 import { User } from './user.js'
@@ -1140,6 +1141,7 @@ describe('server', () => {
       const known = {
         disabled: false,
         getPluginIdentifier: () => 'homebridge-example',
+        getActiveDynamicPlatform: () => undefined,
         getPlatformConstructor: () => class {
           constructor(_log: unknown, config: unknown) {
             built.push(config)
@@ -1170,6 +1172,66 @@ describe('server', () => {
         errors: () => said(errors),
       }
     }
+
+    describe('a platform that is in the config more than once', () => {
+      const mainBlock = { platform: 'Example', name: 'On the main bridge' }
+      const childBlock = {
+        platform: 'Example',
+        name: 'On a child bridge',
+        _bridge: { username: '0E:11:22:33:44:66' },
+      }
+
+      /** A server whose plugin is a real one, with a platform that keeps its accessories (a dynamic platform). */
+      function serverWithRealPlugin() {
+        const { server, built, errors } = serverWithPlugin()
+        const plugin = new Plugin('homebridge-example', '/unused', { name: 'homebridge-example', version: '1.0.0' } as never)
+        plugin.registerPlatform('Example', class {
+          constructor(_log: unknown, config: unknown) {
+            built.push(config)
+          }
+
+          configureAccessory() {}
+        } as never)
+        server.pluginManager.getPluginForPlatform = vi.fn(() => plugin)
+        return { server, built, errors }
+      }
+
+      it.each([
+        {
+          order: 'the main bridge block first',
+          platforms: [mainBlock, childBlock],
+        },
+        {
+          order: 'the child bridge block first',
+          platforms: [childBlock, mainBlock],
+        },
+      ])('runs it on the main bridge and on a child bridge, with $order', ({ platforms }) => {
+        const { server, built, errors } = serverWithRealPlugin()
+        server.config.platforms = platforms
+
+        server.loadPlatforms()
+
+        expect(errors()).toBe('')
+        expect(built).toEqual([mainBlock])
+        expect([
+          ...server.childBridges.keys(),
+        ]).toEqual(['0E:11:22:33:44:66'])
+      })
+
+      it('leaves out a second block for the main bridge, and says that the config is the cause', () => {
+        const { server, built, errors } = serverWithRealPlugin()
+        server.config.platforms = [
+          mainBlock,
+          { platform: 'Example', name: 'Again' },
+        ]
+
+        server.loadPlatforms()
+
+        expect(built).toEqual([mainBlock])
+        expect(errors()).toContain('The platform "Example" is in your config.json more than once for the main bridge, so the block at position 2 is left out.')
+        expect(errors()).not.toContain('likely an issue with the')
+      })
+    })
 
     it('skips a platform block with no platform name, and loads the next one', () => {
       const { server, built, warnings } = serverWithPlugin()

@@ -405,6 +405,8 @@ describe('plugin', () => {
 
       expect(plugin.getActiveDynamicPlatform('Plat')).toBe(platformInstance)
       expect(() => plugin.getPlatformConstructor('Plat')).toThrow('is configured multiple times in your config.json.')
+      // a block for a child bridge runs in a process of its own: it is no second time here
+      expect(plugin.getPlatformConstructor('Plat', true)).toBe(Platform)
     })
   })
 })

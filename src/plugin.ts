@@ -168,7 +168,16 @@ export class Plugin {
     return constructor
   }
 
-  public getPlatformConstructor(platformIdentifier: PlatformIdentifier | PlatformName): PlatformPluginConstructor {
+  /**
+   * The constructor of a platform this plugin registered.
+   *
+   * @param platformIdentifier the name of the platform, with or without the name of the plugin
+   * @param forChildBridge the block that asks for it runs on a child bridge. That is a second
+   * process with an instance of its own, so a platform that is active in this process is no
+   * reason to refuse it. Without this, the same platform on the main bridge and on a child
+   * bridge worked when the child bridge block came first in the config, and not the other way round.
+   */
+  public getPlatformConstructor(platformIdentifier: PlatformIdentifier | PlatformName, forChildBridge = false): PlatformPluginConstructor {
     const name: PlatformName = PluginManager.getPlatformName(platformIdentifier)
 
     const constructor = this.registeredPlatforms.get(name)
@@ -177,7 +186,7 @@ export class Plugin {
     }
 
     // If it's a dynamic platform plugin, ensure it's not enabled multiple times.
-    if (this.activeDynamicPlatforms.has(name)) {
+    if (!forChildBridge && this.activeDynamicPlatforms.has(name)) {
       throw new Error(`The dynamic platform ${name} from the plugin ${this.getPluginIdentifier()} is configured `
         + 'multiple times in your config.json.')
     }
