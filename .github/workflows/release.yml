@@ -13,10 +13,11 @@ on:
       - beta-*.*.*
       - alpha-*.*.*
 
-# The npm publish job asks for `id-token: write` itself (see below). The other jobs run shared
-# workflows and third-party actions, which must not be able to get a publish token.
+# No job here writes to the repository, so the token every job gets can only read it. The npm
+# publish job asks for `id-token: write` itself (see below). The other jobs run shared workflows
+# and third-party actions, which must not be able to get a publish token or to push.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   determine-npm-tag:
@@ -94,17 +95,24 @@ jobs:
       group: ${{ github.workflow }}-publish-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # `id-token: write` is what lets npm take this job for the publisher (OIDC). The job only reads
+    # the repository: it pushes no commit and no tag, and makes no release.
     permissions:
       id-token: write
-      contents: write
+      contents: read
     outputs:
       npm_version: ${{ steps.get-published-version.outputs.version }}
     steps:
+      # The actions of this job run with the right to publish to npm, so each is taken at a fixed
+      # commit. A version tag such as `v7` can be moved to other code; a commit can not.
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the token is not kept in the checkout for the later steps (npm ci, the build)
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'

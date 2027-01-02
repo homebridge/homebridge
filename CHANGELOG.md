@@ -27,6 +27,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): tell a plugin's colour handlers where a step or move command ends
 - fix(matter): do not take the storage lock from a running homebridge after the clock was set forward
 - perf: do not load the matter server when a plugin imports a value from homebridge
+- ci: give the release jobs read-only access to the repository, and take the actions of the publish job at a fixed commit
 
 ### Homebridge Dependencies
 
