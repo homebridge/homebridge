@@ -179,18 +179,23 @@ export class MatterAccessoryCache {
 
       return this.cachedAccessories
     } catch (error: unknown) {
-      // If JSON parsing failed (corrupted file), delete it and start fresh
+      // The file is there but what it holds is not a cache (no valid JSON,
+      // or no list). Homebridge starts with no cached accessories. The file
+      // is set aside under another name and not deleted, as the pairing data
+      // of a bridge is: it is there to look at, or to repair and put back.
       const errorMessage = error instanceof Error
         ? error.message
         : String(error)
       log.error(`Failed to load Matter accessory cache from ${this.cacheFilePath}: ${errorMessage}`)
-      log.warn('Deleting corrupted cache file and starting fresh')
 
+      const setAsidePath = `${this.cacheFilePath}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`
       try {
-        await rm(this.cacheFilePath, { force: true })
-      } catch (removeError) {
-        // non-fatal: couldn't delete corrupted file
-        log.debug('Could not delete corrupted cache file:', removeError)
+        await rename(this.cacheFilePath, setAsidePath)
+        log.warn(`The damaged cache file is kept as ${setAsidePath}. Homebridge starts with no cached Matter accessories.`)
+      } catch (renameError) {
+        // non-fatal: the next save writes a new file in its place
+        log.warn('The damaged cache file could not be set aside, and is replaced at the next save. Homebridge starts with no cached Matter accessories.')
+        log.debug('Could not set the damaged cache file aside:', renameError)
       }
 
       this.cacheLoaded = true

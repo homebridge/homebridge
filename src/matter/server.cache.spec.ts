@@ -12,6 +12,7 @@ import { BasicInformationServer } from '@matter/main/behaviors'
 import { FabricManager as MatterFabricManager, TestFabric } from '@matter/protocol'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { Logger } from '../logger.js'
 import { User } from '../user.js'
 import { sanitizeUniqueId } from './configValidator.js'
 import { MatterServer } from './server.js'
@@ -195,6 +196,29 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
     const entries = cachedEntries('cache-late-bridge')
     expect(entries.map(entry => entry.uuid).sort()).toEqual(['late-1', 'late-2', 'late-3'])
     expect(entries.find(entry => entry.uuid === 'late-1')?.context).toEqual({ room: 'hall' })
+  }, 30000)
+
+  it('keeps a damaged cache file under another name, and starts with no cached accessories', async () => {
+    const damaged = '[{ "uuid": "damaged-1", "context": { "token": "kept" }'
+    mkdirSync(bridgeFolder('cache-damaged-bridge'), { recursive: true })
+    writeFileSync(cacheFile('cache-damaged-bridge'), damaged)
+    vi.spyOn(Logger.withPrefix('Matter/Accessories'), 'error').mockImplementation(() => {})
+    vi.spyOn(Logger.withPrefix('Matter/Accessories'), 'warn').mockImplementation(() => {})
+
+    const server = bridgeServer('cache-damaged-bridge', 5613)
+    await server.start()
+    expect(server.getAccessories()).toEqual([])
+    await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('damaged-new'),
+    ])
+    await server.stop()
+
+    // what the file held is still there, for the user to look at or to repair
+    const setAside = readdirSync(bridgeFolder('cache-damaged-bridge')).filter(name => name.startsWith('accessories.json.corrupt-'))
+    expect(setAside).toHaveLength(1)
+    expect(readFileSync(join(bridgeFolder('cache-damaged-bridge'), setAside[0]), 'utf-8')).toBe(damaged)
+    // and the new cache is a good one
+    expect(cachedUuids('cache-damaged-bridge')).toEqual(['damaged-new'])
   }, 30000)
 
   describe('a cached accessory that can not be rebuilt at start', () => {

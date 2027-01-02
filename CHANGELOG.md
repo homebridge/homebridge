@@ -47,6 +47,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - ci: say in each workflow what access its token has, so none gets the default of the repository
 - fix: restart a child bridge that crashes after it was started by hand, when it had been stopped for crashing too often
 - fix: do not keep an external accessory as published when its publish failed, so it can be published again
+- fix(matter): keep a damaged accessory cache file under another name, and do not delete it
 
 ### Homebridge Dependencies
 

@@ -157,7 +157,7 @@ describe('matterAccessoryCache', () => {
 
       expect(result.size).toBe(0)
       expect(mockedRm).not.toHaveBeenCalled()
-      expect(logWarnSpy).not.toHaveBeenCalledWith('Deleting corrupted cache file and starting fresh')
+      expect(mockedRename).not.toHaveBeenCalled()
       expect(logErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Read failed'))
     })
 
@@ -279,8 +279,10 @@ describe('matterAccessoryCache', () => {
 
       expect(result.size).toBe(0)
       expect(logErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to load'))
-      expect(logWarnSpy).toHaveBeenCalledWith('Deleting corrupted cache file and starting fresh')
-      expect(mockedRm).toHaveBeenCalled()
+      // the file is kept under another name, and not deleted
+      expect(mockedRm).not.toHaveBeenCalled()
+      expect(mockedRename).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/accessories\.json$/), expect.stringMatching(/accessories\.json\.corrupt-\d{4}-\d{2}-\d{2}T[\d-]+Z$/))
+      expect(logWarnSpy).toHaveBeenCalledWith(expect.stringMatching(/^The damaged cache file is kept as .*\.corrupt-/))
     })
 
     it('should handle corrupted JSON file', async () => {
@@ -290,18 +292,22 @@ describe('matterAccessoryCache', () => {
 
       expect(result.size).toBe(0)
       expect(logErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to load'))
-      expect(logWarnSpy).toHaveBeenCalledWith('Deleting corrupted cache file and starting fresh')
-      expect(mockedRm).toHaveBeenCalled()
+      // the file is kept under another name, and not deleted
+      expect(mockedRm).not.toHaveBeenCalled()
+      expect(mockedRename).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/accessories\.json$/), expect.stringMatching(/accessories\.json\.corrupt-\d{4}-\d{2}-\d{2}T[\d-]+Z$/))
+      expect(logWarnSpy).toHaveBeenCalledWith(expect.stringMatching(/^The damaged cache file is kept as .*\.corrupt-/))
     })
 
-    it('should handle error when deleting corrupted file', async () => {
+    it('starts with no cached accessories when the damaged file can not be set aside', async () => {
       mockedReadFile.mockResolvedValue('invalid json' as any)
-      mockedRm.mockRejectedValue(new Error('Cannot delete'))
+      mockedRename.mockRejectedValueOnce(new Error('Cannot rename'))
 
       const result = await cache.load()
 
       expect(result.size).toBe(0)
-      expect(logDebugSpy).toHaveBeenCalledWith('Could not delete corrupted cache file:', expect.anything())
+      expect(mockedRm).not.toHaveBeenCalled()
+      expect(logWarnSpy).toHaveBeenCalledWith(expect.stringContaining('could not be set aside'))
+      expect(logDebugSpy).toHaveBeenCalledWith('Could not set the damaged cache file aside:', expect.anything())
     })
 
     it('should not load twice (cacheLoaded flag)', async () => {
