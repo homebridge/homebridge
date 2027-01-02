@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The jobs build, test and lint the code. They read the repository and write nothing to it.
+permissions:
+  contents: read
+
 jobs:
   build_and_test:
     uses: homebridge/.github/.github/workflows/nodejs-build-and-test.yml@latest

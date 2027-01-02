@@ -7,8 +7,17 @@ on:
     types: [opened, reopened, synchronize]
   workflow_dispatch:
 
+# Without a `permissions` key a workflow gets the default of the repository, which may be
+# write access to everything. The job below says what it needs.
+permissions:
+  contents: read
+
 jobs:
   release-drafter:
+    # it writes the draft of the next release (`contents`) and puts labels on pull requests
+    permissions:
+      contents: write
+      pull-requests: write
     uses: homebridge/.github/.github/workflows/release-drafter.yml@latest
     secrets:
       token: ${{ secrets.GITHUB_TOKEN }}

@@ -8,6 +8,17 @@ on:
   schedule:
     - cron: '17 9 * * 2'
 
+# Without a `permissions` key a workflow gets the default of the repository, which may be
+# write access to everything. The job below says what it needs.
+permissions:
+  contents: read
+
 jobs:
   analyze:
+    # the result of the scan is uploaded to the code scanning alerts (`security-events`)
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
     uses: homebridge/.github/.github/workflows/codeql-analysis.yml@latest

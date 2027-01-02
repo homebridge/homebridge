@@ -5,8 +5,17 @@ on:
     types: [opened, reopened, synchronize]
   workflow_dispatch:
 
+# Without a `permissions` key a workflow gets the default of the repository, which may be
+# write access to everything. The job below says what it needs.
+permissions:
+  contents: read
+
 jobs:
   labeler:
+    # it puts labels on the pull request: what the shared workflow asks for, and no more
+    permissions:
+      contents: read
+      pull-requests: write
     uses: homebridge/.github/.github/workflows/labeler.yml@latest
     secrets:
       token: ${{ secrets.GITHUB_TOKEN }}
