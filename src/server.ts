@@ -392,13 +392,28 @@ export class Server {
       }
     }
 
+    // Two things can go wrong here, and each gets its own advice: the file
+    // can not be read (its permissions, say), or what it holds is not JSON.
+    let content: string
+    try {
+      content = readFileSync(configPath, { encoding: 'utf8' })
+    } catch (error: unknown) {
+      log.error('Your config.json file (%s) could not be read: %s', configPath, errorMessage(error))
+      log.error('Check that the file can be read by the user that runs Homebridge.')
+      log.error('')
+      throw error
+    }
+
     let config: Partial<HomebridgeConfig>
     try {
       // strip a UTF-8 byte order mark, which some Windows editors add and JSON.parse rejects
-      config = JSON.parse(readFileSync(configPath, { encoding: 'utf8' }).replace(/^\uFEFF/, ''))
+      config = JSON.parse(content.replace(/^\uFEFF/, ''))
     } catch (error: unknown) {
+      // The advice was to paste the file into a website. A config.json holds
+      // the passwords and tokens of plugins, so it is checked where it is.
       log.error('There was a problem reading your config.json file.')
-      log.error('Please try pasting your config.json file here to validate it: https://jsonlint.com')
+      log.error('It is not valid JSON: %s', errorMessage(error))
+      log.error('Check it in the JSON Config editor of the Homebridge UI, or with a JSON checker on your own computer. The file can hold passwords and tokens, so do not paste it into a website.')
       log.error('')
       throw error
     }

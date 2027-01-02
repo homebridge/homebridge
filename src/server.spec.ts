@@ -697,7 +697,33 @@ describe('server', () => {
         customStoragePath: homebridgeStorageFolder,
         hideQRCode: true,
       })).toThrow(SyntaxError)
-      expect(errors.mock.calls.flat().join(' ')).toContain('There was a problem reading your config.json file.')
+      const said = errors.mock.calls.map(call => format(...call)).join('\n')
+      expect(said).toContain('There was a problem reading your config.json file.')
+      expect(said).toContain('It is not valid JSON: ')
+      // a config.json holds passwords and tokens of plugins: it is not to be pasted into a website
+      expect(said).toContain('do not paste it into a website')
+      expect(said).not.toContain('jsonlint')
+    })
+
+    it('says that the config.json could not be read, and not that it is no valid JSON, when the file can not be opened', async () => {
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      // a folder in the place of the file: it is there, but it can not be read as a file
+      await fs.remove(configPath)
+      await fs.mkdir(configPath)
+      try {
+        expect(() => new Server({
+          customStoragePath: homebridgeStorageFolder,
+          hideQRCode: true,
+        })).toThrow(/EISDIR/)
+
+        const said = errors.mock.calls.map(call => format(...call)).join('\n')
+        expect(said).toContain(`Your config.json file (${configPath}) could not be read: `)
+        expect(said).toContain('Check that the file can be read by the user that runs Homebridge.')
+        expect(said).not.toContain('JSON:')
+        expect(said).not.toContain('website')
+      } finally {
+        await fs.remove(configPath)
+      }
     })
 
     it.each([
