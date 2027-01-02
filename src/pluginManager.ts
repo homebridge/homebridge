@@ -73,6 +73,9 @@ export interface PluginManagerOptions {
   disabledPlugins?: PluginIdentifier[]
 }
 
+/** How long `npm -g prefix` may take at start before Homebridge goes on without its answer. */
+const NPM_PREFIX_TIMEOUT_MS = 30_000
+
 /**
  * Utility which exposes methods to search for installed Homebridge plugins
  */
@@ -617,6 +620,13 @@ export class PluginManager {
       // Spread process.env first so our explicit silencing keys actually
       // override anything the user has exported (e.g. npm_config_loglevel=info)
       // — otherwise startup gets noisy npm output we tried to suppress.
+      //
+      // This call blocks Homebridge until npm has answered, and it had no
+      // limit: an npm that hung (a network drive, a broken proxy setting)
+      // hung Homebridge for good, before it could even react to a stop
+      // signal. The limit is long, as npm takes many seconds to start on a
+      // small computer. npm gets no input and its warnings are not shown:
+      // only what it prints as the answer is read.
       const npmPrefix = execFileSync('npm', ['-g', 'prefix'], {
         encoding: 'utf8',
         env: {
@@ -624,9 +634,16 @@ export class PluginManager {
           npm_config_loglevel: 'silent',
           npm_update_notifier: 'false',
         },
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: NPM_PREFIX_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
       }).trim()
       this.searchPaths.add(join(npmPrefix, 'lib', 'node_modules'))
     } catch (error: unknown) {
+      if ((error as { code?: unknown } | null)?.code === 'ETIMEDOUT') {
+        log.warn(`npm did not say where its global folder is within ${NPM_PREFIX_TIMEOUT_MS / 1000} seconds, so that folder is not searched for plugins. Run "npm -g prefix" by hand to see why it takes so long.`)
+        return
+      }
       log.debug('Could not find the global npm folder, so it is not searched for plugins:', error instanceof Error
         ? error.message
         : error)

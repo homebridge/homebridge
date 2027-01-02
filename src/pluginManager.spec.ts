@@ -188,6 +188,77 @@ describe('pluginManager', () => {
     })
   })
 
+  describe('addNpmPrefixToSearchPaths when npm does not answer', () => {
+    // on Windows the folder comes from APPDATA, and npm is not run
+    it.skipIf(process.platform === 'win32')('gives npm a time limit and no input, so an npm that hangs does not hang Homebridge', async () => {
+      vi.resetModules()
+      const execMock = vi.fn(() => '/usr/local\n')
+      vi.doMock('node:child_process', () => ({ execFileSync: execMock }))
+
+      try {
+        const { PluginManager: FreshPM } = await import('./pluginManager.js')
+        const { HomebridgeAPI: FreshAPI } = await import('./api.js')
+        const manager = new FreshPM(new FreshAPI())
+        execMock.mockClear()
+        ;(manager as any).addNpmPrefixToSearchPaths()
+
+        expect(execMock).toHaveBeenCalledExactlyOnceWith('npm', ['-g', 'prefix'], expect.objectContaining({
+          timeout: 30000,
+          killSignal: 'SIGKILL',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }))
+      } finally {
+        vi.doUnmock('node:child_process')
+        vi.resetModules()
+      }
+    })
+
+    it.skipIf(process.platform === 'win32')('says so, and carries on with the other search paths, when the time is over', async () => {
+      vi.resetModules()
+      vi.doMock('node:child_process', () => ({
+        execFileSync: vi.fn(() => {
+          throw Object.assign(new Error('spawnSync npm ETIMEDOUT'), { code: 'ETIMEDOUT' })
+        }),
+      }))
+
+      try {
+        const { PluginManager: FreshPM } = await import('./pluginManager.js')
+        const { HomebridgeAPI: FreshAPI } = await import('./api.js')
+        const { Logger: FreshLogger } = await import('./logger.js')
+        const warn = vi.spyOn(FreshLogger.internal, 'warn').mockImplementation(() => {})
+        const manager = new FreshPM(new FreshAPI())
+        const before = [...(manager as any).searchPaths]
+        warn.mockClear()
+
+        expect(() => (manager as any).addNpmPrefixToSearchPaths()).not.toThrow()
+
+        expect([...(manager as any).searchPaths]).toEqual(before)
+        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('npm did not say where its global folder is within 30 seconds'))
+      } finally {
+        vi.doUnmock('node:child_process')
+        vi.resetModules()
+      }
+    })
+
+    // The real thing: a program called npm on the PATH, run as Homebridge runs it.
+    it.skipIf(process.platform === 'win32')('reads the folder from what npm prints, and shows nothing of what npm writes as a warning', () => {
+      const bin = mkdtempSync(join(tmpdir(), 'homebridge-fake-npm-'))
+      const originalPath = process.env.PATH
+      try {
+        writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho "npm warn something" >&2\nread -r line && echo "/read/from/input"\necho "/fake/prefix"\n', { mode: 0o755 })
+        process.env.PATH = `${bin}:${originalPath}`
+        const manager = new PluginManager(new HomebridgeAPI())
+
+        ;(manager as any).addNpmPrefixToSearchPaths()
+
+        expect((manager as any).searchPaths.has('/fake/prefix/lib/node_modules')).toBe(true)
+      } finally {
+        process.env.PATH = originalPath
+        rmSync(bin, { recursive: true, force: true })
+      }
+    })
+  })
+
   describe('plugin discovery', () => {
     it('discovers direct, scoped, and linked plugin directories using directory entries', () => {
       const searchPath = mkdtempSync(join(tmpdir(), 'homebridge-plugin-discovery-'))
