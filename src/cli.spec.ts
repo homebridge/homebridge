@@ -134,6 +134,7 @@ describe('cli', () => {
         Logger.forceColor,
         User.setStoragePath,
         HAPStorage.setCustomStoragePath,
+        Logger.internal.info,
       ]) {
         vi.mocked(mock).mockClear()
       }
@@ -185,6 +186,32 @@ describe('cli', () => {
 
         const switchedOn = Object.keys(options).filter(key => options[key] === true)
         expect(switchedOn).toEqual([option])
+      }
+    })
+
+    it('says at the start that insecure mode is on, and only then', async () => {
+      const insecure = (Logger: { internal: { info: unknown } }) => vi.mocked(Logger.internal.info as (...args: unknown[]) => void).mock.calls.filter(([text]) => String(text).startsWith('Insecure mode (-I) is on: any device on your network can read and control your accessories without pairing.'))
+
+      expect(insecure((await run('-I')).Logger)).toHaveLength(1)
+      expect(insecure((await run('-D')).Logger)).toHaveLength(0)
+    })
+
+    it('says in the help what insecure mode allows', async () => {
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+      const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`process.exit(${code})`)
+      }) as never)
+      try {
+        await expect(run('--help')).rejects.toThrow('process.exit(0)')
+
+        // a long description is printed over several lines
+        const help = write.mock.calls.map(([text]) => String(text)).join('').replace(/\s+/g, ' ')
+        expect(help).toContain('-I, --insecure')
+        expect(help).toContain('let any device on the network read and control accessories without pairing')
+        expect(help).not.toContain('hacking')
+      } finally {
+        write.mockRestore()
+        exit.mockRestore()
       }
     })
 

@@ -60,7 +60,7 @@ export default function cli(): void {
     .allowExcessArguments()
     .option('-C, --color', 'force color in logging', () => forceColourLogging = true)
     .option('-D, --debug', 'turn on debug level logging', () => debugModeEnabled = true)
-    .option('-I, --insecure', 'allow unauthenticated requests (for easier hacking)', () => insecureAccess = true)
+    .option('-I, --insecure', 'let any device on the network read and control accessories without pairing (the Homebridge UI needs this to control accessories)', () => insecureAccess = true)
     .option('-P, --plugin-path <path>', 'look for plugins installed at <path> as well as the default locations (<path> can also point to a single plugin)', path => customPluginPath = pathArgument(path))
     .option('-Q, --no-qrcode', 'do not issue QRcode in logging', () => hideQRCode = true)
     .option('-K, --keep-orphans', 'keep cached accessories for which the associated plugin is not loaded', () => keepOrphans = true)
@@ -79,6 +79,13 @@ export default function cli(): void {
 
   if (forceColourLogging) {
     Logger.forceColor()
+  }
+
+  // Said at every start, so that nobody runs like this without knowing. At
+  // info level, not as a warning: the Homebridge UI starts Homebridge with -I
+  // unless it is told not to, so on most installs it is on by choice.
+  if (insecureAccess) {
+    log.info('Insecure mode (-I) is on: any device on your network can read and control your accessories without pairing. The Homebridge UI needs this mode to control accessories.')
   }
 
   if (customStoragePath) {
