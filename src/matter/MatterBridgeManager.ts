@@ -153,6 +153,9 @@ export class MatterBridgeManager extends BaseMatterManager {
   // True when this manager was initialised in externalsOnly mode.
   private externalsOnlyMode = false
 
+  /** The port the Matter server of the main bridge was given: the one in the config, or the one chosen at start. */
+  private bridgeMatterPort: number | undefined
+
   /**
    * Whether the main bridge has active Matter handling. True in normal mode
    * (the bridge MatterServer was created and its listeners attached — even if
@@ -276,6 +279,9 @@ export class MatterBridgeManager extends BaseMatterManager {
           log.info(`Allocated port ${matterPort} from pool for main Matter bridge`)
         }
       }
+      // The status for the UI gives this port. It gave the port of the
+      // config, so it had none when the port was chosen here.
+      this.bridgeMatterPort = matterPort
       // Whichever way the port was chosen, no child bridge or external Matter
       // accessory may be given it as well.
       this.externalPortService.reserveMatterPort(matterPort)
@@ -446,7 +452,7 @@ export class MatterBridgeManager extends BaseMatterManager {
       const commissioningInfo = this.matterServer.getCommissioningInfo()
       return {
         enabled: true,
-        port: this.config.bridge.matter?.port,
+        port: this.bridgeMatterPort ?? this.config.bridge.matter?.port,
         setupUri: commissioningInfo.qrCode,
         pin: commissioningInfo.manualPairingCode,
         serialNumber: commissioningInfo.serialNumber,
@@ -461,7 +467,7 @@ export class MatterBridgeManager extends BaseMatterManager {
       // Surface externalsOnly to the UI so it can render a distinct status.
       return {
         enabled: false,
-        port: this.config.bridge.matter?.port,
+        port: this.bridgeMatterPort ?? this.config.bridge.matter?.port,
         externalsOnly: this.externalsOnlyMode,
         ...(this.bridgeStartFailure !== undefined && { startFailed: true }),
       }

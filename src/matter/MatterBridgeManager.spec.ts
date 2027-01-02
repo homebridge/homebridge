@@ -135,9 +135,29 @@ describe('matterBridgeManager', () => {
     ])('reserves $what', async ({ matter, pool, port }) => {
       vi.mocked(mockExternalPortService.requestPort).mockResolvedValue(pool)
 
-      await buildManager(matter).initialize()
+      const manager = buildManager(matter)
+      await manager.initialize()
 
       expect(mockExternalPortService.reserveMatterPort).toHaveBeenCalledExactlyOnceWith(port)
+      // the UI is told the port that was used, also when it is not in the config
+      expect(manager.getMatterStatus().port).toBe(port)
+    })
+
+    it.each([
+      { what: 'the default port', pool: undefined, port: 5540 },
+      { what: 'a port from the ports pool', pool: 52100, port: 52100 },
+    ])('tells the UI $what of a bridge that is running', async ({ pool, port }) => {
+      vi.mocked(mockExternalPortService.requestPort).mockResolvedValue(pool)
+      vi.spyOn(MatterServer.prototype, 'start').mockResolvedValue(undefined)
+      vi.spyOn(MatterServer.prototype, 'stop').mockResolvedValue(undefined)
+      vi.spyOn(MatterServer.prototype, 'getCommissioningInfo').mockReturnValue({ commissioned: false } as any)
+      vi.spyOn(MatterServer.prototype, 'getAccessories').mockReturnValue([])
+      const manager = buildManager({})
+
+      await manager.initialize()
+
+      expect(manager.getMatterStatus()).toMatchObject({ enabled: true, port })
+      await manager.teardown()
     })
   })
 
