@@ -6,6 +6,7 @@ import type { MatterAccessory } from './types.js'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import process from 'node:process'
 
 import { BasicInformationServer } from '@matter/main/behaviors'
 import { FabricManager as MatterFabricManager, TestFabric } from '@matter/protocol'
@@ -88,6 +89,15 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
     await server.stop()
     expect(existsSync(cacheFile(uniqueId))).toBe(true)
   }
+
+  it('writes down which process holds the storage lock of a bridge that has started', async () => {
+    const server = bridgeServer('cache-owner-bridge', 5609)
+    await server.start()
+
+    const record = JSON.parse(readFileSync(join(bridgeFolder('cache-owner-bridge'), `${storedId('cache-owner-bridge')}.lock-owner.json`), 'utf-8'))
+    expect(record.pid).toBe(process.pid)
+    expect(record.identity).toMatch(/^(linux|ps):./)
+  }, 30000)
 
   it('writes the removal of the last accessory when the bridge stops straight after it', async () => {
     await sessionWith('cache-last-bridge', 5600, [

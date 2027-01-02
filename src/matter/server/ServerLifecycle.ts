@@ -39,7 +39,7 @@ import {
   STORAGE_LOCK_RETRY_ATTEMPTS,
   STORAGE_LOCK_RETRY_DELAY_MS,
 } from './ServerConfig.js'
-import { reclaimStaleStorageLock } from './storageLock.js'
+import { reclaimStaleStorageLock, recordStorageLockOwner } from './storageLock.js'
 
 const log = Logger.withPrefix('Matter/Server')
 
@@ -143,7 +143,14 @@ export class ServerLifecycle {
     let lockReclaimed = false
     for (let attempt = 1; ; attempt++) {
       try {
-        return await MatterServerNode.create(nodeOptions)
+        const node = await MatterServerNode.create(nodeOptions)
+        // matter.js holds the storage lock now. Write down which process this
+        // is, so that a later start can tell a lock that was left behind from
+        // one that is in use without going by the clock.
+        if (this.matterStoragePath && nodeOptions.id) {
+          await recordStorageLockOwner(join(this.matterStoragePath, nodeOptions.id))
+        }
+        return node
       } catch (error: unknown) {
         if (!this.isTransientStorageLock(error)) {
           throw error

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -6,9 +6,10 @@ import process from 'node:process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Logger } from '../../logger.js'
-import { parseProcStartTime, processStartTime, reclaimStaleStorageLock } from './storageLock.js'
+import { lockOwnerRecordPath, parseProcStartTime, processIdentity, processStartTime, reclaimStaleStorageLock, recordStorageLockOwner } from './storageLock.js'
 
 describe('matter storage lock', () => {
+  let root: string
   let directory: string
   const lockedAt = new Date('2026-11-10T12:00:00Z')
 
@@ -22,13 +23,16 @@ describe('matter storage lock', () => {
   const lockExists = () => existsSync(join(directory, 'matter.lock')) || existsSync(join(directory, 'matter.pid'))
 
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'hb-matter-lock-'))
+    // the locked folder is a sub folder: the owner record is kept next to it
+    root = mkdtempSync(join(tmpdir(), 'hb-matter-lock-'))
+    directory = join(root, 'node')
+    mkdirSync(directory)
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
-    rmSync(directory, { recursive: true, force: true })
+    rmSync(root, { recursive: true, force: true })
   })
 
   describe('reclaimStaleStorageLock', () => {
@@ -82,6 +86,81 @@ describe('matter storage lock', () => {
       expect(lockExists()).toBe(true)
     })
 
+    describe('with the owner record of the Homebridge that took the lock', () => {
+      const ownerFile = () => lockOwnerRecordPath(directory)
+      const recordOwner = (pid: number, identity: string) => writeFileSync(ownerFile(), JSON.stringify({ pid, identity }))
+
+      // A computer with no clock of its own: Homebridge starts and takes the lock, then the
+      // network sets the time, far forward. By the times, its process started after the lock.
+      it('keeps the lock of a process that is still running, whatever the times say', async () => {
+        leaveLock(160)
+        recordOwner(160, 'linux:boot-1:4200')
+        const startTimeOf = vi.fn(async () => lockedAt.getTime() + 3_600_000)
+
+        await expect(reclaimStaleStorageLock(directory, startTimeOf, async () => 'linux:boot-1:4200')).resolves.toBe(false)
+
+        expect(lockExists()).toBe(true)
+        expect(startTimeOf).not.toHaveBeenCalled()
+      })
+
+      // The other way round: the clock was set back, so by the times the new process is older than the lock.
+      it('removes the lock when the process id went to another process, whatever the times say', async () => {
+        leaveLock(160)
+        recordOwner(160, 'linux:boot-1:4200')
+        const warn = vi.spyOn(Logger.withPrefix('Matter/Server'), 'warn').mockImplementation(() => {})
+        const startTimeOf = vi.fn(async () => lockedAt.getTime() - 3_600_000)
+
+        await expect(reclaimStaleStorageLock(directory, startTimeOf, async () => 'linux:boot-2:977')).resolves.toBe(true)
+
+        expect(lockExists()).toBe(false)
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('that is not the process that took the lock'))
+      })
+
+      it('keeps the lock when the process can not be told from others', async () => {
+        leaveLock(160)
+        recordOwner(160, 'linux:boot-1:4200')
+
+        await expect(reclaimStaleStorageLock(directory, async () => lockedAt.getTime() + 60_000, async () => undefined)).resolves.toBe(false)
+
+        expect(lockExists()).toBe(true)
+      })
+
+      it.each([
+        {
+          what: 'is about another process id',
+          record: JSON.stringify({ pid: 161, identity: 'linux:boot-1:4200' }),
+        },
+        { what: 'can not be read', record: '{ "pid": 160, "ident' },
+        {
+          what: 'has no identity',
+          record: JSON.stringify({ pid: 160 }),
+        },
+      ])('goes by the times when the record $what', async ({ record }) => {
+        leaveLock(160)
+        writeFileSync(ownerFile(), record)
+        const identityOf = vi.fn(async () => 'linux:boot-1:4200')
+
+        await expect(reclaimStaleStorageLock(directory, async () => lockedAt.getTime() + 60_000, identityOf)).resolves.toBe(true)
+
+        expect(lockExists()).toBe(false)
+        expect(identityOf).not.toHaveBeenCalled()
+      })
+    })
+
+    it('keeps a lock that changed hands while its process was looked at', async () => {
+      leaveLock(160)
+      const startedLater = async () => {
+        // the old lock was released, and another start took a new one
+        writeFileSync(join(directory, 'matter.pid'), '161 fedcba9876543210')
+        return lockedAt.getTime() + 60_000
+      }
+
+      await expect(reclaimStaleStorageLock(directory, startedLater)).resolves.toBe(false)
+
+      expect(readFileSync(join(directory, 'matter.pid'), 'utf-8')).toBe('161 fedcba9876543210')
+      expect(existsSync(join(directory, 'matter.lock'))).toBe(true)
+    })
+
     it('does nothing when the folder is not locked', async () => {
       await expect(reclaimStaleStorageLock(directory, async () => Date.now())).resolves.toBe(false)
     })
@@ -121,6 +200,55 @@ describe('matter storage lock', () => {
 
     it('returns undefined for a process that does not exist', async () => {
       await expect(processStartTime(2 ** 30)).resolves.toBeUndefined()
+    })
+  })
+
+  describe('processIdentity', () => {
+    it('is the same each time for a live process, and differs between two processes', async () => {
+      const own = await processIdentity(process.pid)
+
+      expect(own).toMatch(/^(linux|ps):./)
+      expect(await processIdentity(process.pid)).toBe(own)
+      // the first process of the computer started long before this one
+      expect(await processIdentity(1)).not.toBe(own)
+    })
+
+    it('returns undefined for a process that does not exist', async () => {
+      await expect(processIdentity(2 ** 31 - 2)).resolves.toBeUndefined()
+    })
+  })
+
+  describe('recordStorageLockOwner', () => {
+    it('writes down this process', async () => {
+      await recordStorageLockOwner(directory)
+
+      expect(JSON.parse(readFileSync(lockOwnerRecordPath(directory), 'utf-8'))).toEqual({ pid: process.pid, identity: await processIdentity(process.pid) })
+    })
+
+    // Windows has no such file modes
+    it.skipIf(process.platform === 'win32')('writes a record only its owner can read', async () => {
+      await recordStorageLockOwner(directory)
+
+      expect(statSync(lockOwnerRecordPath(directory)).mode & 0o777).toBe(0o600)
+    })
+
+    it('a record written by a process keeps the lock of that process from a later start', async () => {
+      // the lock of this very process, as another start would find it
+      leaveLock(160)
+      await recordStorageLockOwner(directory, async () => 'linux:boot-1:4200')
+      writeFileSync(lockOwnerRecordPath(directory), readFileSync(lockOwnerRecordPath(directory), 'utf-8').replace(String(process.pid), '160'))
+
+      await expect(reclaimStaleStorageLock(directory, async () => lockedAt.getTime() + 3_600_000, async () => 'linux:boot-1:4200')).resolves.toBe(false)
+
+      expect(lockExists()).toBe(true)
+    })
+
+    it('writes nothing, and does not fail, when this process can not be told from others or the folder is gone', async () => {
+      await recordStorageLockOwner(directory, async () => undefined)
+      expect(existsSync(lockOwnerRecordPath(directory))).toBe(false)
+
+      vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {})
+      await expect(recordStorageLockOwner(join(root, 'gone', 'node'))).resolves.toBeUndefined()
     })
   })
 })
