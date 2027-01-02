@@ -837,6 +837,53 @@ describe('childBridgeService', () => {
       expect(forkMock).toHaveBeenCalledTimes(2)
     })
 
+    // A child bridge the system kills for using too much memory is killed
+    // again at once when it is started straight into the same shortage.
+    it('waits longer each time before it restarts a child that a signal keeps ending', () => {
+      vi.useFakeTimers()
+      const { service } = buildService()
+      service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+      service.start()
+      const killLastChild = () => childProcesses.list[childProcesses.list.length - 1].emit('close', null, 'SIGKILL')
+
+      // the first time: at once
+      killLastChild()
+      expect(forkMock).toHaveBeenCalledTimes(2)
+
+      // the second time: after 10 seconds, and not before
+      killLastChild()
+      expect(forkMock).toHaveBeenCalledTimes(2)
+      expect((service as any).lastBridgeStatus).toBe(ChildBridgeStatus.PENDING)
+      vi.advanceTimersByTime(9_999)
+      expect(forkMock).toHaveBeenCalledTimes(2)
+      vi.advanceTimersByTime(1)
+      expect(forkMock).toHaveBeenCalledTimes(3)
+
+      // the third time: after 20 seconds
+      killLastChild()
+      vi.advanceTimersByTime(19_999)
+      expect(forkMock).toHaveBeenCalledTimes(3)
+      vi.advanceTimersByTime(1)
+      expect(forkMock).toHaveBeenCalledTimes(4)
+    })
+
+    it('does not restart a child that a signal keeps ending once Homebridge shuts down during the wait', () => {
+      vi.useFakeTimers()
+      const { service, api } = buildService()
+      service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+      service.start()
+      childProcesses.list[0].emit('close', null, 'SIGKILL')
+      childProcesses.list[1].emit('close', null, 'SIGKILL')
+      expect(forkMock).toHaveBeenCalledTimes(2)
+
+      api.emit('shutdown')
+      vi.advanceTimersByTime(60_000)
+
+      expect(forkMock).toHaveBeenCalledTimes(2)
+    })
+
     it('caps signal-based exits at maxRestarts (no unbounded SIGSEGV loop)', () => {
       vi.useFakeTimers()
       const { service } = buildService()
@@ -851,7 +898,10 @@ describe('childBridgeService', () => {
       for (let i = 0; i < 4; i++) {
         const child = childProcesses.list[childProcesses.list.length - 1]
         child.emit('close', null, 'SIGSEGV')
+        // the restart after the first one waits (10, 20, 30 seconds)
+        vi.advanceTimersByTime(i * 10_000)
       }
+      expect(forkMock).toHaveBeenCalledTimes(5)
 
       const lastChild = childProcesses.list[childProcesses.list.length - 1]
       lastChild.emit('close', null, 'SIGSEGV')
@@ -873,8 +923,11 @@ describe('childBridgeService', () => {
       for (let i = 0; i < 3; i++) {
         const child = childProcesses.list[childProcesses.list.length - 1]
         child.emit('close', null, 'SIGSEGV')
+        // the restart after the first one waits (10, 20 seconds)
+        vi.advanceTimersByTime(i * 10_000)
       }
       expect((service as any).restartCount).toBe(3)
+      expect(forkMock).toHaveBeenCalledTimes(4)
 
       // The next child comes up and stays online past the reset threshold.
       const stableChild = childProcesses.list[childProcesses.list.length - 1]
@@ -904,7 +957,10 @@ describe('childBridgeService', () => {
         child.emit('message', { id: ChildProcessMessageEventType.ONLINE })
         vi.advanceTimersByTime(60_000)
         child.emit('close', null, 'SIGSEGV')
+        // the restart after the first one waits (10, 20, 30 seconds)
+        vi.advanceTimersByTime(i * 10_000)
       }
+      expect(forkMock).toHaveBeenCalledTimes(5)
 
       const lastChild = childProcesses.list[childProcesses.list.length - 1]
       lastChild.emit('message', { id: ChildProcessMessageEventType.ONLINE })

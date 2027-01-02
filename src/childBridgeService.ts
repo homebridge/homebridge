@@ -716,26 +716,35 @@ export class ChildBridgeService {
 
     this.restartCount += 1
 
-    if (isLikelyPluginCrash) {
-      // Plugin crashes are usually caused by mistakes that won't fix themselves;
-      // back off so we don't burn CPU thrashing.
-      this.bridgeStatus = ChildBridgeStatus.PENDING
-      const delay = this.restartCount * 10 // first attempt after 10 seconds, second after 20 seconds, etc.
-      this.log(`Child bridge will automatically restart in ${delay} seconds (restart attempt ${this.restartCount} of ${this.maxRestarts}).`)
-      this.scheduledRestartTimeout = setTimeout(() => {
-        this.scheduledRestartTimeout = undefined
-        if (!this.shuttingDown && !this.manuallyStopped) {
-          this.startChildProcess()
-        }
-      }, delay * 1000)
-      // Homebridge does not stay up just to restart a child bridge.
-      this.scheduledRestartTimeout.unref()
-    } else {
-      // Signal-based or non-1 exit codes: restart immediately, but the cap
-      // above still applies, so we won't loop forever on a hard crash.
+    // Plugin crashes are usually caused by mistakes that won't fix themselves;
+    // back off so we don't burn CPU thrashing: the first attempt after 10
+    // seconds, the second after 20 seconds, and so on.
+    //
+    // A child that ended another way (it was killed by a signal, or left with
+    // another exit code) is started again at once the first time, as before.
+    // When it ends again, it waits as well. It did not: a child bridge the
+    // system killed for using too much memory was started four times within
+    // seconds, into the same shortage, and was then left stopped for good.
+    const delay = isLikelyPluginCrash
+      ? this.restartCount * 10
+      : (this.restartCount - 1) * 10
+    if (delay === 0) {
+      // the cap above still applies, so we won't loop forever on a hard crash
       this.bridgeStatus = ChildBridgeStatus.DOWN
       this.startChildProcess()
+      return
     }
+
+    this.bridgeStatus = ChildBridgeStatus.PENDING
+    this.log(`Child bridge will automatically restart in ${delay} seconds (restart attempt ${this.restartCount} of ${this.maxRestarts}).`)
+    this.scheduledRestartTimeout = setTimeout(() => {
+      this.scheduledRestartTimeout = undefined
+      if (!this.shuttingDown && !this.manuallyStopped) {
+        this.startChildProcess()
+      }
+    }, delay * 1000)
+    // Homebridge does not stay up just to restart a child bridge.
+    this.scheduledRestartTimeout.unref()
   }
 
   /**

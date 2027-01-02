@@ -43,6 +43,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - perf(matter): do not tell paired controllers that the bridge changed when the cached accessories come back at a restart
 - fix: do not wait for good at start for an npm that does not answer
 - perf(matter): write the cache and tell the ui once, not twice, for an on, off or toggle command
+- fix: wait before a child bridge that a signal keeps ending is started again
 
 ### Homebridge Dependencies
 
