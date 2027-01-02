@@ -778,6 +778,49 @@ describe('childBridgeService', () => {
     })
   })
 
+  describe('a message that can not be sent to the child', () => {
+    function onlineService() {
+      const built = buildService()
+      built.service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      built.service.start()
+      const child = childProcesses.list[0]
+      child.emit('message', { id: ChildProcessMessageEventType.ONLINE })
+      expect((built.service as any).lastBridgeStatus).toBe(ChildBridgeStatus.OK)
+      const errors = vi.spyOn((built.service as any).log, 'error').mockImplementation(() => {})
+      return { ...built, child, errors }
+    }
+
+    it('does not mark the bridge as down when the child went away just before the send', async () => {
+      const { service, child, errors } = onlineService()
+      // What Node.js does for a channel that has closed: the error goes to the
+      // callback of the send, or without one it is an 'error' event of the process.
+      child.send = (_message: any, callback?: (error: Error | null) => void) => {
+        const error = new Error('Channel closed')
+        if (callback) {
+          process.nextTick(callback, error)
+        } else {
+          process.nextTick(() => child.emit('error', error))
+        }
+        return false
+      }
+
+      service.startMatterMonitoring()
+      await new Promise(resolve => setImmediate(resolve))
+
+      expect((service as any).lastBridgeStatus).toBe(ChildBridgeStatus.OK)
+      expect(errors).not.toHaveBeenCalled()
+    })
+
+    it('says that the message was not sent when the send throws', () => {
+      const { service, child } = onlineService()
+      child.send = () => {
+        throw new TypeError('Do not know how to serialize a BigInt')
+      }
+
+      expect(service.controlMatterAccessory({ uuid: 'u', cluster: 'onOff', attributes: {} } as any)).toBe(false)
+    })
+  })
+
   describe('handleProcessClose — restart-loop accounting', () => {
     it('schedules a restart with backoff after a likely plugin crash (code=1)', () => {
       vi.useFakeTimers()

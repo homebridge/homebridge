@@ -51,6 +51,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): do not fail a command when the state it changed holds a number that json can not hold, while the ui is watching
 - fix(matter): send state changes of the main bridge to the ui when it asked for them while homebridge was starting
 - fix: start homebridge when one of the folders it searches for plugins can not be read
+- fix: do not mark a child bridge as down when a message to it could not be sent
 
 ### Homebridge Dependencies
 

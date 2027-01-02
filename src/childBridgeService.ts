@@ -755,10 +755,24 @@ export class ChildBridgeService {
    */
   private sendMessage<T = unknown>(type: ChildProcessMessageEventType, data?: T): boolean {
     if (this.child && this.child.connected) {
-      this.child.send({
-        id: type,
-        data,
-      })
+      // The child can go away between the check above and the send. With no
+      // callback, Node.js reports that as an 'error' event of the process:
+      // the bridge was then logged as having a process error and marked as
+      // down, for a message that was only late. With the callback it is a
+      // message that was not sent, and no more.
+      try {
+        this.child.send({
+          id: type,
+          data,
+        }, (error) => {
+          if (error) {
+            this.log.debug(`A message (${type}) could not be sent to the child bridge: ${error.message}`)
+          }
+        })
+      } catch (error: unknown) {
+        this.log.debug(`A message (${type}) could not be sent to the child bridge: ${errorMessage(error)}`)
+        return false
+      }
       return true
     }
     return false
