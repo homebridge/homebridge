@@ -49,6 +49,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: do not keep an external accessory as published when its publish failed, so it can be published again
 - fix(matter): keep a damaged accessory cache file under another name, and do not delete it
 - fix(matter): do not fail a command when the state it changed holds a number that json can not hold, while the ui is watching
+- fix(matter): send state changes of the main bridge to the ui when it asked for them while homebridge was starting
 
 ### Homebridge Dependencies
 

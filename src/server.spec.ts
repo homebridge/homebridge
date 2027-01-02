@@ -123,6 +123,85 @@ describe('server', () => {
       expect(statuses).toEqual(['ok', 'down'])
     })
 
+    describe('with Matter on the main bridge', () => {
+      /** Start a server whose Matter manager is the real one, with its start (the network part) left out. */
+      async function startWithMatter(duringPluginLoad: (server: Server) => void, duringMatterStart: (server: Server) => void = () => {}) {
+        await fs.writeJson(configPath, {
+          ...mockConfig,
+          bridge: {
+            ...mockConfig.bridge,
+            matter: { port: 5541 },
+          },
+        })
+        const { MatterBridgeManager } = await import('./matter/MatterBridgeManager.js')
+        for (const level of ['info', 'warn', 'debug'] as const) {
+          vi.spyOn(Logger.internal, level).mockImplementation(() => {})
+        }
+        const server = new Server({
+          customStoragePath: homebridgeStorageFolder,
+          hideQRCode: true,
+        })
+        vi.spyOn(PluginManager.prototype, 'initializeInstalledPlugins').mockImplementation(async () => {
+          duringPluginLoad(server)
+        })
+        const initialize = vi.spyOn(MatterBridgeManager.prototype, 'initialize').mockImplementation(async () => {
+          duringMatterStart(server)
+        })
+        const enableStateMonitoring = vi.spyOn(MatterBridgeManager.prototype, 'enableStateMonitoring')
+        vi.spyOn((server as any).bridgeService.bridge, 'publish').mockResolvedValue(undefined)
+        vi.spyOn((server as any).bridgeService.bridge, 'unpublish').mockResolvedValue(undefined)
+        vi.spyOn(server.ipcService, 'start').mockImplementation(() => {})
+        vi.spyOn(server.ipcService, 'stop').mockImplementation(() => {})
+        const sent = vi.spyOn(server.ipcService, 'sendMessage').mockImplementation(() => {})
+
+        await server.start()
+
+        return {
+          server,
+          initialize,
+          enableStateMonitoring,
+          sent,
+        }
+      }
+      const askForMonitoring = (server: Server) => (server.ipcService as any).emit('startMatterMonitoring', { correlationId: 'early' })
+
+      afterEach(async () => {
+        await fs.writeJson(configPath, mockConfig)
+      })
+
+      it('applies a request for state monitoring that the UI sent before the Matter manager was there', async () => {
+        const { server, initialize, enableStateMonitoring, sent } = await startWithMatter(askForMonitoring)
+
+        // the UI was told at once that monitoring started
+        expect(sent).toHaveBeenCalledWith('matterEvent', {
+          type: 'monitoringStarted',
+          correlationId: 'early',
+          data: { success: true },
+        })
+        expect(initialize).toHaveBeenCalledTimes(1)
+        // and now it has: on the manager that did not exist when the request came
+        expect(enableStateMonitoring).toHaveBeenCalledTimes(1)
+        expect(enableStateMonitoring.mock.invocationCallOrder[0]).toBeGreaterThan(initialize.mock.invocationCallOrder[0])
+        await server.teardown()
+      })
+
+      it('applies a request that came while the Matter server of the main bridge was starting', async () => {
+        const { server, initialize, enableStateMonitoring } = await startWithMatter(() => {}, askForMonitoring)
+
+        // once more after the start, when the bridge server is there to take it
+        expect(enableStateMonitoring.mock.invocationCallOrder.at(-1)).toBeGreaterThan(initialize.mock.invocationCallOrder[0])
+        expect(enableStateMonitoring).toHaveBeenCalledTimes(2)
+        await server.teardown()
+      })
+
+      it('leaves state monitoring off when the UI did not ask for it', async () => {
+        const { server, enableStateMonitoring } = await startWithMatter(() => {})
+
+        expect(enableStateMonitoring).not.toHaveBeenCalled()
+        await server.teardown()
+      })
+    })
+
     it('does not publish the main bridge when HAP is turned off for it, and reports ok', async () => {
       await fs.writeJson(configPath, {
         ...mockConfig,

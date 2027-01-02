@@ -266,6 +266,14 @@ export class Server {
 
       // Initialize Matter server for main bridge if enabled
       await this.matterManager.initialize()
+
+      // The UI may have asked for state monitoring while the lines above were
+      // at work: it was told "started", but the manager was not there yet, or
+      // its bridge server was not. Nothing applied the request later, so the
+      // UI got no state changes from the main bridge until it asked again.
+      if (this.matterMonitoringActive) {
+        this.matterManager.enableStateMonitoring()
+      }
     }
 
     if (this.config.platforms.length > 0) {
