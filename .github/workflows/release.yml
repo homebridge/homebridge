@@ -123,9 +123,11 @@ jobs:
           REF: ${{ github.ref }}
           NPM_TAG: ${{ needs.determine-npm-tag.outputs.npm_tag }}
         run: |
-          # Download versioning script from homebridge/.github
+          # Download versioning script from homebridge/.github. It runs in the job that may
+          # publish to npm, so it is taken at a fixed commit, not from a branch that can change
+          # under it. To take a newer script, put the new commit here after reading its diff.
           mkdir -p .github
-          wget -q https://raw.githubusercontent.com/homebridge/.github/latest/.github/npm-version-script-esm.js -O .github/npm-version-script-esm.js
+          wget -q https://raw.githubusercontent.com/homebridge/.github/21e9f3bb6dd7f8a746e110868937a7970a7dfbf1/.github/npm-version-script-esm.js -O .github/npm-version-script-esm.js
 
           # Run the script to set base version
           node .github/npm-version-script-esm.js "$REF" "$NPM_TAG"
