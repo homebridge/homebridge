@@ -30,6 +30,12 @@ export class HandlerFailure extends StatusResponseError {
 }
 
 /**
+ * The time a plugin's handler is given: 30 seconds. A controller has given up
+ * on the command well before that (HomeKit waits 9 seconds for a HAP handler).
+ */
+export const HANDLER_TIMEOUT_MS = 30_000
+
+/**
  * A handler as the registry stores it: any command's handler, so the request
  * is not typed. The typed one a plugin writes is MatterCommandHandler in
  * types.ts (the same name, for a plugin's handler of one known command).
@@ -66,6 +72,13 @@ function plainCopy(value: unknown): unknown {
  * Each MatterServer instance has its own BehaviorRegistry.
  */
 export class BehaviorRegistry {
+  /**
+   * How long one call of a plugin's handler may take, in milliseconds. After
+   * it the command is failed, as if the handler had thrown. A field so that a
+   * test can shorten it.
+   */
+  handlerTimeoutMs = HANDLER_TIMEOUT_MS
+
   // Handler storage: endpointId -> clusterName -> commandName -> handler
   private handlers = new Map<string, Map<string, Map<string, MatterCommandHandler>>>()
   private handlerSources = new Map<string, () => MatterAccessory['handlers']>()
@@ -198,8 +211,19 @@ export class BehaviorRegistry {
       return { handled: false }
     }
 
+    let timer: NodeJS.Timeout | undefined
     try {
-      const response = await runInHandlerScope(() => handler(args, context ?? this.contextOf(endpointId)))
+      const work = runInHandlerScope(() => handler(args, context ?? this.contextOf(endpointId)))
+      // A handler that never ends (a request to a device with no time limit
+      // of its own) is given up on. matter.js holds the state of the endpoint
+      // locked while a command runs: with no limit, that command and every
+      // later one to the accessory waited for ever, until a restart.
+      const limit = this.handlerTimeoutMs
+      const gaveUp = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`it did not finish within ${limit / 1000} seconds`)), limit)
+        timer.unref()
+      })
+      const response = await Promise.race([work, gaveUp])
       return { handled: true, response }
     } catch (error) {
       log.error(`Handler error for ${endpointId}.${clusterName}.${commandName}:`, error)
@@ -216,6 +240,8 @@ export class BehaviorRegistry {
       const failure = new HandlerFailure(`The ${clusterName}.${commandName} handler failed: ${message}`)
       failure.cause = error
       throw failure
+    } finally {
+      clearTimeout(timer)
     }
   }
 

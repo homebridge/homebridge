@@ -5,7 +5,7 @@ import type { InternalMatterAccessory } from '../types.js'
 import { Status, StatusResponseError } from '@matter/main/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { BehaviorRegistry, HandlerFailure } from './BehaviorRegistry.js'
+import { BehaviorRegistry, HANDLER_TIMEOUT_MS, HandlerFailure } from './BehaviorRegistry.js'
 
 describe('behaviorRegistry', () => {
   let registry: BehaviorRegistry
@@ -189,6 +189,49 @@ describe('behaviorRegistry', () => {
       await expect(registry.executeHandler('endpoint1', 'onOff', 'toggle')).rejects.toThrow('Handler failed')
       // Error should be logged (with timestamps/prefixes added by Logger)
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Handler error'))
+    })
+
+    it('fails a handler that does not finish in time, and gives the next call its own time', async () => {
+      vi.useFakeTimers()
+      try {
+        const never = vi.fn(() => new Promise<void>(() => {}))
+        registry.registerHandler('endpoint1', 'onOff', 'on', never)
+
+        const failed = registry.executeHandler('endpoint1', 'onOff', 'on').catch((error: Error) => error)
+        await vi.advanceTimersByTimeAsync(HANDLER_TIMEOUT_MS - 1)
+        expect(vi.getTimerCount()).toBe(1)
+        await vi.advanceTimersByTimeAsync(1)
+
+        const error = await failed
+        expect(error).toBeInstanceOf(HandlerFailure)
+        expect((error as Error).message).toBe('The onOff.on handler failed: it did not finish within 30 seconds')
+
+        // a handler that ends in time leaves no timer behind
+        registry.registerHandler('endpoint1', 'onOff', 'off', vi.fn(async () => {}))
+        await expect(registry.executeHandler('endpoint1', 'onOff', 'off')).resolves.toBe(true)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('leaves no unhandled rejection when a handler fails after it was given up on', async () => {
+      registry.handlerTimeoutMs = 10
+      let fail: (error: Error) => void = () => {}
+      registry.registerHandler('endpoint1', 'onOff', 'on', () => new Promise<void>((_resolve, reject) => {
+        fail = reject
+      }))
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        await expect(registry.executeHandler('endpoint1', 'onOff', 'on')).rejects.toThrow('it did not finish within 0.01 seconds')
+        fail(new Error('device offline'))
+        await new Promise(resolve => setImmediate(resolve))
+
+        expect(unhandled).not.toHaveBeenCalled()
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
     })
 
     it('should handle async handler errors', async () => {

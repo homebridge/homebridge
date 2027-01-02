@@ -127,6 +127,36 @@ function stateOf(endpoint: Endpoint, cluster: string): Record<string, unknown> {
 }
 
 describe('onOff on a real node', () => {
+  it('fails a command whose handler never ends, and still runs the next command', async () => {
+    const calls: string[] = []
+    const endpoint = await register({
+      deviceType: deviceTypes.OnOffLight,
+      clusters: {
+        onOff: { onOff: false },
+      },
+      handlers: {
+        onOff: {
+          // a request to a device that never answers, with no time limit of its own
+          on: () => new Promise<void>(() => {}),
+          off: async () => {
+            calls.push('off')
+          },
+        },
+      },
+    })
+    deps.behaviorRegistry.handlerTimeoutMs = 50
+    const outcome = (command: string): Promise<string> => Promise.race([
+      invoke(endpoint, 'onOff', command).then(() => 'done', (error: Error) => error.message),
+      new Promise<string>(resolve => setTimeout(resolve, 2000, 'still waiting')),
+    ])
+
+    expect(await outcome('on')).toContain('The onOff.on handler failed: it did not finish within 0.05 seconds')
+    // the state of the endpoint is not left locked by the first command
+    expect(await outcome('off')).toBe('done')
+    expect(calls).toEqual(['off'])
+    expect(stateOf(endpoint, 'onOff').onOff).toBe(false)
+  })
+
   it('runs Toggle through the on handler when the plugin has no toggle handler', async () => {
     const calls: string[] = []
     const endpoint = await register({
