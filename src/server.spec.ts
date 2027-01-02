@@ -2,6 +2,7 @@ import type { MockInstance } from 'vitest'
 
 import path, { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { format } from 'node:util'
 
 import { AccessoryEventTypes, HAPStorage } from '@homebridge/hap-nodejs'
 import fs from 'fs-extra'
@@ -669,6 +670,36 @@ describe('server', () => {
       expect(await (server as any).externalPortService.requestPort('AA:AA:AA:AA:AA:01')).toBe(52101)
     })
 
+    it('starts with the default bridge, and warns about its well-known pin, when there is no config.json', async () => {
+      const warnings = vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+      await fs.remove(configPath)
+
+      const server = new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      }) as any
+
+      expect(server.config).toEqual({
+        bridge: { name: 'Homebridge', username: 'CC:22:3D:E3:CE:30', pin: '031-45-154' },
+        accessories: [],
+        platforms: [],
+      })
+      const said = warnings.mock.calls.map(call => call.join(' ')).join('\n')
+      expect(said).toContain('not found')
+      expect(said).toContain('the well-known default setup code')
+    })
+
+    it('says that the config.json could not be read, and stops, when it is not valid JSON', async () => {
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      await fs.writeFile(configPath, '{ "bridge": ')
+
+      expect(() => new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      })).toThrow(SyntaxError)
+      expect(errors.mock.calls.flat().join(' ')).toContain('There was a problem reading your config.json file.')
+    })
+
     it.each([
       { content: 'null', what: 'null' },
       { content: '[]', what: 'a list' },
@@ -882,6 +913,72 @@ describe('server', () => {
       expect(errors.mock.calls.flat().join(' ')).toMatch(/_bridge\.username/)
     })
 
+    it('rejects a child bridge block that has no username', () => {
+      const server = makeServer() as any
+
+      expect(() => server.validateChildBridgeConfig(PluginType.PLATFORM, 'homebridge-example', {}))
+        .toThrow(/Missing required field "_bridge\.username"/)
+    })
+
+    it('rejects a second platform on the username of an existing child bridge, also when written in lower case', () => {
+      const server = makeServer() as any
+      server.childBridges.set(childUsername, { identifier: 'homebridge-example' })
+
+      // the same platform a second time is refused too: one platform per child bridge
+      expect(() => server.validateChildBridgeConfig(PluginType.PLATFORM, 'homebridge-example', {
+        username: childUsername.toLowerCase(),
+      }))
+        .toThrow(/Duplicate username found in _bridge\.username: "0E:11:22:33:44:55"\. Each platform child bridge must have its own unique username/)
+    })
+
+    it('lets a second accessory of the same type share a child bridge, and rejects one of another type', () => {
+      const server = makeServer() as any
+      server.childBridges.set(childUsername, { identifier: 'Lamp' })
+
+      expect(() => server.validateChildBridgeConfig(PluginType.ACCESSORY, 'Lamp', { username: childUsername })).not.toThrow()
+      expect(() => server.validateChildBridgeConfig(PluginType.ACCESSORY, 'Fan', { username: childUsername }))
+        .toThrow(/You can only group accessories of the same type in a child bridge/)
+    })
+
+    it('rejects a child bridge with the username of the main bridge, also when written in lower case', () => {
+      const server = makeServer() as any
+
+      expect(() => server.validateChildBridgeConfig(PluginType.PLATFORM, 'homebridge-example', { username: 'cc:22:3d:e3:ce:30' }))
+        .toThrow(/"CC:22:3D:E3:CE:30" is the same as the main bridge/)
+    })
+
+    it('starts one child bridge for two platform blocks with the same username, and says why the second is left out', () => {
+      const server = makeServer() as any
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      vi.spyOn(Logger.internal, 'info').mockImplementation(() => {})
+      const plugin = {
+        disabled: false,
+        getPluginIdentifier: () => 'homebridge-example',
+        getPlatformConstructor: () => class {},
+      }
+      server.pluginManager.getPluginForPlatform = () => plugin
+      server.config.platforms = [
+        {
+          platform: 'First',
+          _bridge: { username: childUsername },
+        },
+        {
+          platform: 'Second',
+          _bridge: {
+            username: childUsername.toLowerCase(),
+          },
+        },
+      ]
+
+      server.loadPlatforms()
+
+      expect([
+        ...server.childBridges.keys(),
+      ]).toEqual([childUsername])
+      expect(server.childBridges.get(childUsername).identifier).toBe('First')
+      expect(errors.mock.calls.flat().join(' ')).toMatch(/Error loading the platform "Second".*Duplicate username found/)
+    })
+
     it('accepts a platform child bridge with both HAP and Matter disabled', () => {
       // No `matter` block and `hap.enabled: false` means neither protocol is enabled —
       // this is now allowed; the child bridge simply advertises nothing.
@@ -1003,6 +1100,235 @@ describe('server', () => {
       expect(cfg.hap.externalsOnly).toBeUndefined()
       expect(cfg.hap.enabled).toBe(false)
       expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/externalsOnly.*not supported.*accessory/))
+    })
+  })
+
+  describe('the accessory and platform blocks of the config', () => {
+    /** A server with a plugin manager that knows one plugin, and a record of what that plugin was asked to build. */
+    function serverWithPlugin(plugin: Record<string, unknown> = {}) {
+      const built: unknown[] = []
+      const server = new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      }) as any
+      const known = {
+        disabled: false,
+        getPluginIdentifier: () => 'homebridge-example',
+        getPlatformConstructor: () => class {
+          constructor(_log: unknown, config: unknown) {
+            built.push(config)
+          }
+        },
+        getAccessoryConstructor: () => class {
+          constructor(_log: unknown, config: unknown) {
+            built.push(config)
+          }
+
+          getServices() {
+            return []
+          }
+        },
+        ...plugin,
+      }
+      server.pluginManager.getPluginForPlatform = vi.fn(() => known)
+      server.pluginManager.getPluginForAccessory = vi.fn(() => known)
+      const warnings = vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      vi.spyOn(Logger.internal, 'info').mockImplementation(() => {})
+      // the log fills in its own placeholders (%s, %d), so do the same here
+      const said = (spy: MockInstance) => spy.mock.calls.map(call => format(...call)).join('\n')
+      return {
+        server,
+        built,
+        warnings: () => said(warnings),
+        errors: () => said(errors),
+      }
+    }
+
+    it('skips a platform block with no platform name, and loads the next one', () => {
+      const { server, built, warnings } = serverWithPlugin()
+      server.config.platforms = [
+        { name: 'No platform' },
+        { platform: 'Example', name: 'Works' },
+      ]
+
+      const waiting = server.loadPlatforms()
+
+      expect(warnings()).toContain('illegal platform configuration object at position 1')
+      expect(server.pluginManager.getPluginForPlatform).toHaveBeenCalledExactlyOnceWith('Example')
+      expect(built).toEqual([
+        { platform: 'Example', name: 'Works' },
+      ])
+      expect(waiting).toEqual([])
+    })
+
+    it('skips an accessory block with no accessory name or no name, and loads the next one', () => {
+      const { server, built, warnings } = serverWithPlugin()
+      server.config.accessories = [
+        { name: 'No accessory' },
+        { accessory: 'Example' },
+        { accessory: 'Example', name: 'Works' },
+      ]
+
+      server.loadAccessories()
+
+      expect(warnings()).toContain('illegal accessory configuration object at position 1')
+      expect(warnings()).toContain('Could not load accessory Example at position 2 as it is missing the required \'name\' property')
+      expect(built).toEqual([
+        { accessory: 'Example', name: 'Works' },
+      ])
+    })
+
+    it('says which block has no plugin, and loads the other blocks', () => {
+      const { server, built, errors } = serverWithPlugin()
+      const known = server.pluginManager.getPluginForPlatform()
+      const lookUp = (kind: string) => (name: string) => {
+        if (name === 'Missing') {
+          throw new Error(`No plugin was found for the ${kind} "Missing" in your config.json.`)
+        }
+        return known
+      }
+      server.pluginManager.getPluginForPlatform = lookUp('platform')
+      server.pluginManager.getPluginForAccessory = lookUp('accessory')
+      server.config.platforms = [
+        { platform: 'Missing' },
+        { platform: 'Example' },
+      ]
+      server.config.accessories = [
+        { accessory: 'Missing', name: 'Gone' },
+        { accessory: 'Example', name: 'Works' },
+      ]
+
+      server.loadPlatforms()
+      server.loadAccessories()
+
+      expect(errors()).toContain('No plugin was found for the platform "Missing"')
+      expect(errors()).toContain('No plugin was found for the accessory "Missing"')
+      expect(built).toEqual([
+        { platform: 'Example' },
+        { accessory: 'Example', name: 'Works' },
+      ])
+    })
+
+    it('does not build a block whose plugin is disabled, and says so', () => {
+      const { server, built, warnings } = serverWithPlugin({ disabled: true })
+      server.config.platforms = [
+        { platform: 'Example' },
+      ]
+      server.config.accessories = [
+        { accessory: 'Example', name: 'Lamp' },
+      ]
+
+      server.loadPlatforms()
+      server.loadAccessories()
+
+      expect(warnings()).toContain('Ignoring config for the platform "Example" in your config.json as the plugin "homebridge-example" has been disabled.')
+      expect(warnings()).toContain('Ignoring config for the accessory "Example" in your config.json as the plugin "homebridge-example" has been disabled.')
+      expect(built).toEqual([])
+    })
+
+    it('says which block the plugin does not know, and loads the other blocks', () => {
+      const { server, built, errors } = serverWithPlugin()
+      const known = server.pluginManager.getPluginForPlatform()
+      const constructorOf = known.getPlatformConstructor
+      known.getPlatformConstructor = (name: string) => {
+        if (name === 'Unknown') {
+          throw new Error('The requested platform \'Unknown\' was not registered by the plugin \'homebridge-example\'.')
+        }
+        return constructorOf()
+      }
+      server.config.platforms = [
+        { platform: 'Unknown' },
+        { platform: 'Example' },
+      ]
+
+      server.loadPlatforms()
+
+      expect(errors()).toContain('Error loading the platform "Unknown" requested in your config.json at position 1 - this is likely an issue with the "homebridge-example" plugin.')
+      expect(errors()).toContain('was not registered by the plugin')
+      expect(built).toEqual([
+        { platform: 'Example' },
+      ])
+    })
+
+    it('leaves the UI platform out when the UI runs Homebridge as a service', () => {
+      const { server, built } = serverWithPlugin()
+      server.config.platforms = [
+        { platform: 'config' },
+      ]
+      const before = process.env.UIX_SERVICE_MODE
+      try {
+        process.env.UIX_SERVICE_MODE = '1'
+        server.loadPlatforms()
+        expect(server.pluginManager.getPluginForPlatform).not.toHaveBeenCalled()
+
+        delete process.env.UIX_SERVICE_MODE
+        server.loadPlatforms()
+        expect(built).toEqual([
+          { platform: 'config' },
+        ])
+      } finally {
+        if (before === undefined) {
+          delete process.env.UIX_SERVICE_MODE
+        } else {
+          process.env.UIX_SERVICE_MODE = before
+        }
+      }
+    })
+  })
+
+  describe('child bridge requests from the parent process', () => {
+    function serverWithChildBridge() {
+      const server = new Server({
+        customStoragePath: homebridgeStorageFolder,
+        hideQRCode: true,
+      }) as any
+      vi.spyOn(server.ipcService, 'start').mockImplementation(() => {})
+      const childBridge = {
+        restartChildBridge: vi.fn(),
+        stopChildBridge: vi.fn(),
+        startChildBridge: vi.fn(),
+      }
+      server.childBridges.set('0E:11:22:33:44:55', childBridge)
+      server.initializeIpcEventHandlers()
+      return { server, childBridge }
+    }
+
+    it.each([
+      { event: 'restartChildBridge', method: 'restartChildBridge' },
+      { event: 'stopChildBridge', method: 'stopChildBridge' },
+      { event: 'startChildBridge', method: 'startChildBridge' },
+    ] as const)('passes $event to the child bridge with that username, written in any case', ({ event, method }) => {
+      const { server, childBridge } = serverWithChildBridge()
+
+      server.ipcService.emit(event, '0e:11:22:33:44:55')
+
+      expect(childBridge[method]).toHaveBeenCalledTimes(1)
+      for (const other of ['restartChildBridge', 'stopChildBridge', 'startChildBridge'] as const) {
+        expect(childBridge[other]).toHaveBeenCalledTimes(other === method
+          ? 1
+          : 0)
+      }
+    })
+
+    it.each([
+      { username: '0E:11:22:33:44:99', what: 'a username no child bridge has' },
+      { username: 5, what: 'a number' },
+      { username: undefined, what: 'nothing' },
+      {
+        username: { username: '0E:11:22:33:44:55' },
+        what: 'an object',
+      },
+    ])('ignores a request that names $what', ({ username }) => {
+      const { server, childBridge } = serverWithChildBridge()
+
+      for (const event of ['restartChildBridge', 'stopChildBridge', 'startChildBridge']) {
+        expect(() => server.ipcService.emit(event, username)).not.toThrow()
+      }
+
+      expect(childBridge.restartChildBridge).not.toHaveBeenCalled()
+      expect(childBridge.stopChildBridge).not.toHaveBeenCalled()
+      expect(childBridge.startChildBridge).not.toHaveBeenCalled()
     })
   })
 
