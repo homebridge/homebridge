@@ -76,16 +76,18 @@ jobs:
 
   publish-to-npm:
     needs: [determine-npm-tag, lint, build_and_test_latest, build_and_test_beta]
+    # Lint must pass for every tag, and the build and test job of the tag being published must
+    # pass too (an alpha has none). A job that did not run counts as "skipped", which is not a
+    # pass: when lint failed, both build and test jobs were skipped, and a beta or a latest
+    # release was published with no test run at all.
     if: |
       always() &&
       needs.determine-npm-tag.outputs.npm_tag != 'none' &&
-      (needs.determine-npm-tag.outputs.npm_tag != 'alpha' ||
-       needs.lint.result == 'success') &&
-      (needs.determine-npm-tag.outputs.npm_tag == 'alpha' ||
-       needs.build_and_test_latest.result == 'success' ||
-       needs.build_and_test_latest.result == 'skipped') &&
-      (needs.build_and_test_beta.result == 'success' ||
-       needs.build_and_test_beta.result == 'skipped')
+      needs.lint.result == 'success' &&
+      (needs.determine-npm-tag.outputs.npm_tag != 'latest' ||
+       needs.build_and_test_latest.result == 'success') &&
+      (needs.determine-npm-tag.outputs.npm_tag != 'beta' ||
+       needs.build_and_test_beta.result == 'success')
     name: Publish To NPM (${{ needs.determine-npm-tag.outputs.npm_tag }})
     # Never cancel a publish that has started; a newer run waits for it.
     concurrency:

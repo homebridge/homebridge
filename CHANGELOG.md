@@ -18,6 +18,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - feat(matter): tell a plugin which accessories of a registration were not registered, and why
 - fix(matter): stop the endless handler calls when a fan or thermostat change fails while a second one waits
 - test: cover the config file, plugin block and child bridge error paths of the server
+- ci: do not publish a beta or latest release when lint failed and the tests were skipped
 
 ### Homebridge Dependencies
 
