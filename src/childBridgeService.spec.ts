@@ -973,6 +973,43 @@ describe('childBridgeService', () => {
     })
   })
 
+  describe('startChildBridge — after the bridge was stopped for crashing too often', () => {
+    it('restarts the bridge again when it crashes after the user started it by hand', () => {
+      vi.useFakeTimers()
+      const { service } = buildService()
+      service.addConfig({ platform: 'TestPlatform', name: 'X' } as any)
+      vi.spyOn(Logger.internal, 'warn').mockImplementation(() => {})
+      const errors = vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+      service.start()
+      // a process that has ended is no longer connected
+      const crash = () => {
+        const child = childProcesses.list[childProcesses.list.length - 1]
+        child.connected = false
+        child.emit('close', 1, null)
+      }
+      // four crashes are restarted; the fifth is one too many
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        crash()
+        vi.advanceTimersByTime(attempt * 10_000)
+      }
+      crash()
+      expect((service as any).manuallyStopped).toBe(true)
+      expect(forkMock).toHaveBeenCalledTimes(5)
+      errors.mockClear()
+
+      service.startChildBridge()
+      expect(forkMock).toHaveBeenCalledTimes(6)
+      crash()
+
+      // the crash after the start by hand is the first of a new count
+      expect((service as any).manuallyStopped).toBe(false)
+      expect((service as any).restartCount).toBe(1)
+      expect(errors).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(10_000)
+      expect(forkMock).toHaveBeenCalledTimes(7)
+    })
+  })
+
   describe('restartChildBridge — a requested restart is not a crash', () => {
     it('keeps restarting however often the user asks, and leaves the crash count at zero', () => {
       const { service } = buildService()

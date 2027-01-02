@@ -983,6 +983,11 @@ export class ChildBridgeService {
    */
   public startChildBridge(): void {
     if (this.manuallyStopped && this.bridgeStatus === ChildBridgeStatus.DOWN && (!this.child || !this.child.connected)) {
+      // A start the user asked for begins a new count of crashes, as a
+      // restart does. A bridge that was stopped for crashing too often kept
+      // its full count: started by hand, its next crash stopped it for good
+      // again at once, with no attempt to restart it.
+      this.restartCount = 0
       void this.refreshConfig()
       this.attachShutdownListener()
       this.startChildProcess()
