@@ -800,7 +800,7 @@ export class BridgeService {
       return
     }
 
-    this.saveCachedPlatformAccessoriesOnDisk()
+    this.writeCachedPlatformAccessories(true)
 
     if (!this.cacheSaveTimer && !this.shuttingDown) {
       this.cacheSaveTimer = setTimeout(() => {
@@ -817,6 +817,19 @@ export class BridgeService {
    * Save the cached accessories back to disk, now.
    */
   public saveCachedPlatformAccessoriesOnDisk(): void {
+    this.writeCachedPlatformAccessories(false)
+  }
+
+  /** What the last save wrote to the cache file, to tell a save that would write the same again. */
+  private lastSavedCache: string | undefined
+
+  /**
+   * @param onlyIfChanged leave the file alone when it would get the content the last save wrote.
+   * Some plugins call `updatePlatformAccessories()` again and again with nothing new, and each
+   * write blocks until the file is on the disk (slow on an SD card). The save at shutdown, and
+   * any other that asks for the file to be written now, is always written.
+   */
+  private writeCachedPlatformAccessories(onlyIfChanged: boolean): void {
     // whatever was waiting for the timer is written by this save
     this.cacheSavePending = false
     try {
@@ -826,12 +839,14 @@ export class BridgeService {
         // One accessory that can not be written (a plugin put something in its
         // context that JSON can not hold, like a value that refers to itself)
         // must not stop the accessories of every plugin being saved.
-        const serializedAccessories: SerializedPlatformAccessory[] = []
+        //
+        // Each accessory is turned into JSON once, here, and the file is put
+        // together from those texts: the same text as JSON.stringify() of the
+        // whole list gives.
+        const serializedAccessories: string[] = []
         for (const accessory of this.cachedPlatformAccessories) {
           try {
-            const serialized = PlatformAccessory.serialize(accessory)
-            JSON.stringify(serialized)
-            serializedAccessories.push(serialized)
+            serializedAccessories.push(JSON.stringify(PlatformAccessory.serialize(accessory)))
             this.unsavableAccessories.delete(accessory)
           } catch (error: unknown) {
             // said once per accessory, not on every save
@@ -848,7 +863,14 @@ export class BridgeService {
             }
           }
         }
-        this.storageService.setItemSync(this.bridgeOptions.cachedAccessoriesItemName, serializedAccessories)
+        const content = `[${serializedAccessories.join(',')}]\n`
+        if (onlyIfChanged && content === this.lastSavedCache) {
+          return
+        }
+        // not known to be on the disk while the write is under way, or when it fails
+        this.lastSavedCache = undefined
+        this.storageService.setItemTextSync(this.bridgeOptions.cachedAccessoriesItemName, content)
+        this.lastSavedCache = content
       }
     } catch (error: unknown) {
       log.error('Failed to save cached accessories to disk:', errorMessage(error))

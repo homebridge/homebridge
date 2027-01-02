@@ -2,7 +2,7 @@ import type { StaticPlatformPlugin } from './api.js'
 import type { Plugin } from './plugin.js'
 import type { PluginManager } from './pluginManager.js'
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -586,11 +586,11 @@ describe('saving the cached accessories', () => {
 
 describe('how often the cache is written', () => {
   let writes: ReturnType<typeof vi.spyOn>
-  const lastWrite = () => (writes.mock.calls.at(-1)![1] as { context: { state: number } }[])[0].context.state
+  const lastWrite = () => (JSON.parse(writes.mock.calls.at(-1)![1] as string) as { context: { state: number } }[])[0].context.state
 
   beforeEach(async () => {
     await service.loadCachedPlatformAccessoriesFromDisk()
-    writes = vi.spyOn(StorageService.prototype, 'setItemSync')
+    writes = vi.spyOn(StorageService.prototype, 'setItemTextSync')
   })
 
   it('writes the first change at once, and the many that follow within a second together', () => {
@@ -612,6 +612,69 @@ describe('how often the cache is written', () => {
     // nothing more to write: the timer does not keep writing
     vi.advanceTimersByTime(5000)
     expect(writes).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not write the file again when a plugin saves an accessory with nothing new', () => {
+    const lamp = accessory('Lamp')
+    api.registerPlatformAccessories(PLUGIN, PLATFORM, [lamp])
+    lamp.context.state = 1
+    vi.advanceTimersByTime(1000)
+    api.updatePlatformAccessories([lamp])
+    expect(writes).toHaveBeenCalledTimes(2)
+    const cacheFile = join(storageDir, 'cachedAccessories')
+    const written = readFileSync(cacheFile, 'utf-8')
+    rmSync(cacheFile)
+
+    // a plugin that saves on a timer, whether something changed or not
+    for (let save = 0; save < 5; save++) {
+      vi.advanceTimersByTime(1000)
+      api.updatePlatformAccessories([lamp])
+    }
+
+    expect(writes).toHaveBeenCalledTimes(2)
+    expect(existsSync(cacheFile)).toBe(false)
+
+    // a real change is written, and so is the file when Homebridge is told to save now
+    lamp.context.state = 2
+    vi.advanceTimersByTime(1000)
+    api.updatePlatformAccessories([lamp])
+    expect(writes).toHaveBeenCalledTimes(3)
+    expect(lastWrite()).toBe(2)
+    rmSync(cacheFile)
+    service.saveCachedPlatformAccessoriesOnDisk()
+    expect(readFileSync(cacheFile, 'utf-8')).toBe(written.replace('"state":1', '"state":2'))
+  })
+
+  it('writes the file again after a save that failed, also when nothing changed since', () => {
+    const lamp = accessory('Lamp')
+    api.registerPlatformAccessories(PLUGIN, PLATFORM, [lamp])
+    vi.advanceTimersByTime(1000)
+    vi.spyOn(Logger.internal, 'error').mockImplementation(() => {})
+    lamp.context.state = 1
+    writes.mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    api.updatePlatformAccessories([lamp])
+    expect(writes).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(1000)
+    api.updatePlatformAccessories([lamp])
+
+    expect(writes).toHaveBeenCalledTimes(3)
+    expect(savedCache()[0].context).toEqual({ state: 1 })
+  })
+
+  it('writes the same text as before: the JSON of the list of accessories and a line break', () => {
+    const [lamp, fan] = [
+      accessory('Lamp'),
+      accessory('Fan'),
+    ]
+    lamp.context.text = 'line one\nline "two"'
+    api.registerPlatformAccessories(PLUGIN, PLATFORM, [lamp, fan])
+
+    const text = readFileSync(join(storageDir, 'cachedAccessories'), 'utf-8')
+    expect(text).toBe(`${JSON.stringify(JSON.parse(text))}\n`)
+    expect(JSON.parse(text) as unknown[]).toHaveLength(2)
   })
 
   it('writes again at once after a quiet second', () => {

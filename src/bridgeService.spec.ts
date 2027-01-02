@@ -26,6 +26,7 @@ vi.mock('./storageService.js', () => {
       public getItem = vi.fn().mockResolvedValue(null)
       public copyItem = vi.fn().mockResolvedValue(undefined)
       public setItemSync = vi.fn()
+      public setItemTextSync = vi.fn()
       public removeItemSync = vi.fn()
       // eslint-disable-next-line unused-imports/no-unused-vars
       constructor(_baseDir?: string) {
@@ -946,7 +947,8 @@ describe('bridgeService', () => {
         makePlatformAccessory('A'),
       ])
 
-      // setItemSync should not have been called because cachedAccessoriesFileLoaded is still false
+      // nothing should have been written because cachedAccessoriesFileLoaded is still false
+      expect(storage.setItemTextSync).not.toHaveBeenCalled()
       expect(storage.setItemSync).not.toHaveBeenCalled()
     })
 
@@ -960,7 +962,7 @@ describe('bridgeService', () => {
         makePlatformAccessory('A'),
       ])
 
-      expect(storage.setItemSync).toHaveBeenCalled()
+      expect(storage.setItemTextSync).toHaveBeenCalledExactlyOnceWith('cachedAccessories', expect.stringMatching(/^\[\{.*\}\]\n$/))
     })
   })
 

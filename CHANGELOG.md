@@ -39,6 +39,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: do not say that homebridge got a sigterm after a fatal error, and end with exit code 1 when the shutdown after it takes too long
 - fix(matter): tell the ui the matter port of the main bridge when it is not set in the config
 - fix: run the same platform on the main bridge and on a child bridge whichever comes first in the config
+- perf: do not write the accessory cache again when a plugin saves with nothing new, and turn each accessory into json once per save
 
 ### Homebridge Dependencies
 

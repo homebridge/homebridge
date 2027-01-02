@@ -41,9 +41,17 @@ export class StorageService {
    * The file can be read and written by the user that runs Homebridge only.
    */
   public setItemSync(itemName: string, data: object): void {
+    this.setItemTextSync(itemName, `${JSON.stringify(data)}\n`)
+  }
+
+  /**
+   * Write an item whose text the caller has already: the JSON of the item and
+   * a line break, as {@link setItemSync} makes it. For a caller that needs
+   * that text itself, so the item is not turned into JSON a second time here.
+   */
+  public setItemTextSync(itemName: string, content: string): void {
     const filePath = resolve(this.baseDirectory, itemName)
     const tempPath = resolve(this.baseDirectory, `.${itemName}.tmp`)
-    const content = `${JSON.stringify(data)}\n`
 
     try {
       const file = fs.openSync(tempPath, 'w', PRIVATE_FILE_MODE)
