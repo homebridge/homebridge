@@ -76,6 +76,38 @@ describe('matterServer storage on real matter.js nodes', () => {
     return server
   }
 
+  it('reports a state that holds a bigint in a form that can be sent as JSON', async () => {
+    const server = bridgeServer('DDDDDDDDDDD1', 55995)
+    await server.start()
+    server.enableStateMonitoring()
+    // what the managers do with a change: send it on as JSON
+    const sent: string[] = []
+    server.on('stateChange', change => sent.push(JSON.stringify(change)))
+    const state = {
+      // matter.js gives an energy reading (a 64 bit number) as a bigint
+      cumulativeEnergyImported: { energy: 123456789n },
+      readings: [1n, 2n],
+      voltage: 230,
+    }
+
+    // thrown from here, the error ended the command that made the change
+    expect(() => server.notifyStateChange('uuid-meter', 'electricalEnergyMeasurement', state)).not.toThrow()
+
+    expect(sent.map(text => JSON.parse(text))).toEqual([
+      {
+        uuid: 'uuid-meter',
+        cluster: 'electricalEnergyMeasurement',
+        state: {
+          cumulativeEnergyImported: { energy: 123456789 },
+          readings: [1, 2],
+          voltage: 230,
+        },
+      },
+    ])
+    // the state the caller holds is not changed
+    expect(state.cumulativeEnergyImported.energy).toBe(123456789n)
+  }, 30000)
+
   it('still calls the handler of a cluster with no state after a restart', async () => {
     const calls: string[] = []
     const mediaPlayer = (session: string): MatterAccessory => ({

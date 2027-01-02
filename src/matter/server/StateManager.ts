@@ -422,6 +422,16 @@ export class StateManager {
       return
     }
 
-    this.emitter.emit('stateChange', { uuid, cluster, state, partId })
+    // What listens sends the state on as JSON (to the UI, and from a child
+    // bridge to the main process), and JSON has no bigint. matter.js gives an
+    // energy reading as one. Sending it threw, inside the change that was
+    // being reported: the command that made the change failed, although the
+    // plugin had carried it out.
+    this.emitter.emit('stateChange', {
+      uuid,
+      cluster,
+      state: coerceBigintsToNumbers(state) as Record<string, unknown>,
+      partId,
+    })
   }
 }
