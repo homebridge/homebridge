@@ -438,7 +438,7 @@ export class AccessoryManager {
               continue
             }
             for (const [clusterName, handlers] of Object.entries(part.handlers)) {
-              for (const [commandName, handler] of Object.entries(handlers)) {
+              for (const [commandName, handler] of Object.entries(handlers ?? {})) {
                 deps.behaviorRegistry.registerHandler(partEndpointId, clusterName, commandName, handler)
               }
             }
@@ -484,6 +484,8 @@ export class AccessoryManager {
       )
     }
 
+    // The endpoint, from the moment it is put on the bridge
+    let addedEndpoint: Endpoint | undefined
     try {
       const prepared = await this.prepareDeviceType(accessory)
       const { hasElectrical } = prepared
@@ -584,6 +586,7 @@ export class AccessoryManager {
         log.debug(`Created endpoint for ${accessory.displayName} with initial cluster states`)
       }
 
+      addedEndpoint = endpoint
       if (deps.config.externalAccessory) {
         await serverNode.add(endpoint)
         log.debug(`Added ${accessory.displayName} as external accessory to ServerNode`)
@@ -624,6 +627,18 @@ export class AccessoryManager {
       deps.accessoryCache?.release(accessory.UUID)
     } catch (error) {
       this.forgetFailedRegistration(accessory.UUID, deps)
+      // A step after the endpoint was put on the bridge failed. Take the
+      // endpoint off again: it has no record here, so a controller would show
+      // a device that nothing answers for, and the plugin could never register
+      // the accessory again in this run (its id is taken). What matter.js
+      // stored for it is kept, so a later registration is the same device.
+      if (addedEndpoint && !deps.accessories.has(accessory.UUID)) {
+        try {
+          await addedEndpoint.close()
+        } catch (closeError) {
+          log.debug(`Could not take the endpoint of ${accessory.displayName} off the bridge after its registration failed:`, closeError)
+        }
+      }
       throw deviceErrorFrom('Failed to register accessory', error)
     }
   }
@@ -1411,7 +1426,10 @@ export class AccessoryManager {
     for (const [clusterName, handlers] of Object.entries(accessory.handlers)) {
       log.debug(`  Processing cluster: ${clusterName}`)
 
-      for (const [commandName, handler] of Object.entries(handlers)) {
+      // A cluster with no handlers at all ("onOff: undefined", as a plugin
+      // writes for a feature its device lacks) has nothing to register. It
+      // threw here, after the endpoint was on the bridge already.
+      for (const [commandName, handler] of Object.entries(handlers ?? {})) {
         deps.behaviorRegistry.registerHandler(accessory.UUID, clusterName, commandName, handler)
       }
     }
@@ -1517,7 +1535,7 @@ export class AccessoryManager {
             () => accessory.parts?.find(candidate => candidate.id === part.id)?.handlers)
         }
         for (const [clusterName, handlers] of Object.entries(part.handlers)) {
-          for (const [commandName, handler] of Object.entries(handlers)) {
+          for (const [commandName, handler] of Object.entries(handlers ?? {})) {
             deps.behaviorRegistry.registerHandler(partEndpointId, clusterName, commandName, handler)
           }
         }

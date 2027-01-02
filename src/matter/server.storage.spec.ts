@@ -815,6 +815,68 @@ describe('matterServer storage on real matter.js nodes', () => {
     expect(server.getAccessories().map(accessory => accessory.UUID).sort()).toEqual(['batch-1', 'batch-3'])
   })
 
+  it('registers an accessory that names a cluster with no handlers', async () => {
+    const server = bridgeServer('empty-handlers-bridge', 5596)
+    await server.start()
+    const on = vi.fn(async () => {})
+
+    // "levelControl: undefined", as a plugin writes for a feature its device lacks
+    const failed = await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('empty-1', {
+        handlers: {
+          onOff: { on },
+          levelControl: undefined,
+        } as unknown as MatterAccessory['handlers'],
+      }),
+      light('empty-2', {
+        parts: [
+          {
+            id: 'socket',
+            displayName: 'Socket',
+            deviceType: deviceTypes.OnOffOutlet,
+            clusters: {
+              onOff: { onOff: false },
+            },
+            handlers: { onOff: undefined } as unknown as MatterAccessory['handlers'],
+          },
+        ],
+      }),
+    ])
+
+    expect(failed).toEqual([])
+    expect(server.getAccessories().map(accessory => accessory.UUID).sort()).toEqual(['empty-1', 'empty-2'])
+    // the handlers that are there still work
+    await server.triggerCommand('empty-1', 'onOff', 'on')
+    expect(on).toHaveBeenCalledOnce()
+  })
+
+  it('takes the endpoint off the bridge again when a registration fails after it was added', async () => {
+    const server = bridgeServer('late-failure-bridge', 5597)
+    await server.start()
+    const internals = server as unknown as {
+      accessoryManager: { finalizeAccessoryRegistration: (...args: unknown[]) => Promise<void> }
+      aggregator: { parts: { has: (id: string) => boolean } }
+    }
+    const finalize = vi.spyOn(internals.accessoryManager, 'finalizeAccessoryRegistration').mockRejectedValueOnce(new Error('late failure'))
+
+    const failed = await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('late-failure-1'),
+    ])
+
+    expect(failed.map(failure => failure.UUID)).toEqual(['late-failure-1'])
+    expect(server.getAccessories()).toEqual([])
+    // no device left on the bridge that nothing answers for
+    expect(internals.aggregator.parts.has('late-failure-1')).toBe(false)
+
+    // and the plugin can register the accessory again
+    finalize.mockRestore()
+    expect(await server.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('late-failure-1'),
+    ])).toEqual([])
+    expect(server.getAccessories().map(accessory => accessory.UUID)).toEqual(['late-failure-1'])
+    expect(internals.aggregator.parts.has('late-failure-1')).toBe(true)
+  })
+
   it('applies an update that comes straight after the registration of a new accessory', async () => {
     const server = bridgeServer('update-bridge', 5592)
     await server.start()
