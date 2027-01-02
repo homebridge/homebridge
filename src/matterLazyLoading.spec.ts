@@ -120,7 +120,7 @@ function getRuntimeImports(filePath: string): string[] {
  * Every source file a core file loads at run time through static imports, however many files
  * lie in between, with the chain of files that leads to it.
  */
-function walkRuntimeImports(entry: string): Array<{ specifier: string, chain: string[] }> {
+function walkRuntimeImports(entry: string, intoHeavyModules = false): Array<{ specifier: string, chain: string[] }> {
   const reached: Array<{ specifier: string, chain: string[] }> = []
   const seen = new Set<string>()
 
@@ -138,7 +138,7 @@ function walkRuntimeImports(entry: string): Array<{ specifier: string, chain: st
       const target = relative(SRC_DIR, resolve(SRC_DIR, dirname(file), specifier)).replace(/\\/g, '/').replace(/\.js$/, '.ts')
       reached.push({ specifier: target, chain })
       // a heavy matter module is the end of the road: what it loads in turn adds nothing to the report
-      if (!target.startsWith('matter/') || LIGHTWEIGHT_MATTER_MODULES.includes(target)) {
+      if (intoHeavyModules || !target.startsWith('matter/') || LIGHTWEIGHT_MATTER_MODULES.includes(target)) {
         visit(target, [...chain, target])
       }
     }
@@ -254,6 +254,35 @@ describe('matter lazy loading', () => {
       expect(reached).toContain('util/mac.ts')
       expect(reached).toContain('user.ts')
       expect(reached).toContain('node:path')
+    })
+  })
+
+  describe('the entries a plugin imports must not load the Matter server', () => {
+    // `homebridge` and `homebridge/matter` export the Matter device types, clusters and errors, so
+    // a run-time import of them loads that part of matter.js. It must stop there. The barrel
+    // (`matter/index.ts`) brings the server, the bridge managers and every behavior with it: taken
+    // from there, one export made the import of any value from `homebridge` take four times as long.
+    const SERVER_SIDE = /^matter\/(?:index|server|MatterBridgeManager|ChildBridgeMatterManager|BaseMatterManager|accessoryCache)\.ts$|^matter\/server\//
+
+    it.each(['index.ts', 'matterExports.ts'])('%s does not reach the Matter server', (entry) => {
+      const reached = walkRuntimeImports(entry, true).filter(({ specifier }) => SERVER_SIDE.test(specifier))
+
+      const message = reached.length === 0
+        ? ''
+        : [
+            `${entry} would load the Matter server through:`,
+            ...reached.map(({ specifier, chain }) => `  - ${[...chain, specifier].join(' -> ')}`),
+          ].join('\n')
+      expect(message).toBe('')
+    })
+
+    it('still follows an entry into the Matter modules it does load', () => {
+      const reached = walkRuntimeImports('index.ts', true).map(({ specifier }) => specifier)
+
+      expect(reached).toContain('matter/types.ts')
+      expect(reached).toContain('matter/errors.ts')
+      // reached only through matter/types.ts
+      expect(reached).toContain('matter/behaviors/KeypadInputBehavior.ts')
     })
   })
 

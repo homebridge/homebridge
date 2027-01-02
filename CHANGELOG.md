@@ -26,6 +26,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix(matter): fail a command whose plugin handler does not finish within 30 seconds, so the accessory is not blocked for good
 - fix(matter): tell a plugin's colour handlers where a step or move command ends
 - fix(matter): do not take the storage lock from a running homebridge after the clock was set forward
+- perf: do not load the matter server when a plugin imports a value from homebridge
 
 ### Homebridge Dependencies
 

@@ -152,23 +152,6 @@ export type {
 } from './matter/clusterTypes.js'
 
 /**
- * Matter cluster command request types namespace for type-safe handlers
- * @example
- * ```typescript
- * import type { MatterRequests } from 'homebridge'
- *
- * handlers: {
- *   levelControl: {
- *     moveToLevel: async (args: MatterRequests.MoveToLevel) => {
- *       console.log(`Level: ${args.level}`)
- *     }
- *   }
- * }
- * ```
- */
-export { MatterRequests } from './matter/index.js'
-
-/**
  * Matter protocol status errors for plugin handlers
  *
  * Prefer `api.matter.status`, which carries the same error classes. Importing
@@ -193,7 +176,27 @@ export { MatterRequests } from './matter/index.js'
  * }
  * ```
  */
-export { MatterStatus } from './matter/index.js'
+// From the file that defines it, not from `./matter/index.js`: that one loads
+// the whole Matter server with it, which made a run-time import of any value
+// from this entry take about five times as long as it has to.
+export { MatterStatus } from './matter/errors.js'
+
+/**
+ * Matter cluster command request types namespace for type-safe handlers
+ * @example
+ * ```typescript
+ * import type { MatterRequests } from 'homebridge'
+ *
+ * handlers: {
+ *   levelControl: {
+ *     moveToLevel: async (args: MatterRequests.MoveToLevel) => {
+ *       console.log(`Level: ${args.level}`)
+ *     }
+ *   }
+ * }
+ * ```
+ */
+export type { MatterRequests } from './matter/index.js'
 
 export type {
   MatterAccessoriesResponse,
@@ -274,16 +277,11 @@ export type { User } from './user.js'
 /**
  * Export the enums from hap-nodejs.
  *
- * These are value exports. What a plugin's build does with `import { Categories } from 'homebridge'`
- * depends on the HAP-NodeJS version Homebridge is built against and on the plugin's compiler set-up:
- *
- * - While HAP-NodeJS declares them as `const enum`, plain `tsc` replaces `Categories.LIGHTBULB` with
- *   its value at compile time and drops the import, so the plugin does not load `homebridge` at run time.
- * - Once HAP-NodeJS declares them as normal enums (its next release does), and already today with
- *   `isolatedModules` or `verbatimModuleSyntax` or in plain JavaScript, the import stays in the
- *   plugin's code. The plugin then loads the `homebridge` package at run time. That needs `homebridge`
- *   to be found from the plugin's folder (it is not on every install), and it loads everything this
- *   entry exports, including matter.js.
+ * These are value exports. HAP-NodeJS declares them as normal enums (it did as `const enum` before
+ * its version 2.4), so `import { Categories } from 'homebridge'` stays in the code a plugin is built
+ * to, whatever its compiler set-up. The plugin then loads the `homebridge` package at run time. That
+ * needs `homebridge` to be found from the plugin's folder (it is not on every install), and it loads
+ * everything this entry exports, including the device types and clusters of matter.js.
  *
  * To stay clear of both, read the enums from the API object, which needs no import:
  * `api.hap.Categories.LIGHTBULB`, `api.hap.HAPStatus`, `api.hap.Perms` and so on.

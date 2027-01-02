@@ -61,7 +61,9 @@ describe('the homebridge/matter entry', () => {
       'MatterError',
       'MatterErrorType',
       'MatterNetworkError',
-      'MatterRequests',
+      // No MatterRequests: it is a namespace of types, with nothing in it at run
+      // time. The built package never had it as a value (the compiler leaves it
+      // out); it only showed up here, where each file is compiled on its own.
       'MatterStatus',
       'MatterStorageError',
       'clusterNames',
@@ -76,6 +78,19 @@ describe('the homebridge/matter entry', () => {
     for (const name of names.filter(name => !matterEntryOnly.includes(name))) {
       expect((matterEntry as Record<string, unknown>)[name], name).toBe((mainEntry as Record<string, unknown>)[name])
     }
+  })
+
+  it('offers the request types of the commands from both entries', () => {
+    // Checked by the compiler: this does not build when the namespace is not exported.
+    const request: matterEntry.MatterRequests.MoveToLevel = {
+      level: 100,
+      transitionTime: 0,
+      optionsMask: {},
+      optionsOverride: {},
+    }
+    const sameRequest: mainEntry.MatterRequests.MoveToLevel = request
+
+    expect(sameRequest.level).toBe(100)
   })
 
   it('offers the types a plugin needs to describe an accessory, from both entries', () => {

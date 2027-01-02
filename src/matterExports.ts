@@ -85,7 +85,11 @@ export type {
   WindowCoveringState,
 } from './matter/clusterTypes.js'
 
-export { MatterRequests, MatterStatus } from './matter/index.js'
+// MatterStatus comes from the file that defines it, not from `./matter/index.js`:
+// that one loads the whole Matter server with it.
+export { MatterStatus } from './matter/errors.js'
+
+export type { MatterRequests } from './matter/index.js'
 
 export type {
   MatterAccessoriesResponse,
