@@ -316,6 +316,38 @@ describe('matterServer accessory cache on real matter.js nodes', () => {
     }, 30000)
   })
 
+  it('does not tell a paired controller that the structure changed when the accessories of the last run come back at a restart', async () => {
+    const nodeOf = (server: MatterServer) => (server as unknown as { serverNode: ServerNode }).serverNode
+    const first = bridgeServer('restart-version-bridge', 5612)
+    await first.start()
+    // paired with a matter.js test controller: only a paired bridge has anyone to tell
+    await TestFabric({
+      fabrics: nodeOf(first).env.get(MatterFabricManager),
+    })
+    await first.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('version-1'),
+      light('version-2'),
+      light('version-3'),
+    ])
+    const versionAtStop = nodeOf(first).state.basicInformation.configurationVersion
+    await first.stop()
+    expect(cachedUuids('restart-version-bridge')).toEqual(['version-1', 'version-2', 'version-3'])
+
+    const second = bridgeServer('restart-version-bridge', 5612)
+    await second.start()
+
+    // the three accessories are back, on the endpoints they had: nothing changed for a controller
+    expect(second.isCommissioned()).toBe(true)
+    expect(second.getAccessories().map(accessory => accessory.UUID).sort()).toEqual(['version-1', 'version-2', 'version-3'])
+    expect(nodeOf(second).state.basicInformation.configurationVersion).toBe(versionAtStop)
+
+    // an accessory that is new is still a change of structure
+    await second.registerPlatformAccessories('homebridge-test', 'Test', [
+      light('version-4'),
+    ])
+    expect(nodeOf(second).state.basicInformation.configurationVersion).toBe(versionAtStop + 1)
+  }, 30000)
+
   it('tells a paired controller about a new accessory while another write holds the bridge\'s lock', async () => {
     const server = bridgeServer('notify-lock-bridge', 5606)
     await server.start()

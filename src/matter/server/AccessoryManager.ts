@@ -1602,7 +1602,14 @@ export class AccessoryManager {
       log.debug(`Total registered accessories: ${deps.accessories.size}/1000`)
     }
 
-    await this.notifyPartsListChanged(deps)
+    // An accessory that comes back from the cache at a start is on the
+    // endpoint it had in the last run: for a controller nothing changed. It
+    // was told of a change once per cached accessory at every restart (200
+    // accessories: 200 locked writes before the bridge went online, and each
+    // controller read the whole bridge again).
+    if (!(accessory as InternalMatterAccessory)._restoredFromCache) {
+      await this.notifyPartsListChanged(deps)
+    }
 
     if (deps.accessoryCache) {
       deps.accessoryCache.requestSave(deps.accessories)
