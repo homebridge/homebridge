@@ -296,9 +296,9 @@ describe('commissioningManager', () => {
   })
 
   describe('generateCommissioningInfo', () => {
-    function depsFor(overrides: { commissioned?: boolean, hideQRCode?: boolean } = {}) {
+    function depsFor(overrides: { commissioned?: boolean, hideQRCode?: boolean, displayName?: string } = {}) {
       return {
-        config: { hideQRCode: overrides.hideQRCode },
+        config: { hideQRCode: overrides.hideQRCode, displayName: overrides.displayName },
         // matter.js builds the two codes; these are what it would hand back
         serverNode: {
           state: {
@@ -329,6 +329,12 @@ describe('commissioningManager', () => {
       expect(text.match(/1234-567-8901/g)).toHaveLength(1)
       expect(text).toContain('(QR code)')
       expect(text).not.toContain('34567890')
+    })
+
+    it('says which bridge or external accessory the codes are for', async () => {
+      await manager.generateCommissioningInfo(depsFor({ displayName: 'Robot Vacuum' }))
+
+      expect(loggedText()).toContain('Name: Robot Vacuum')
     })
 
     it('draws no qr code with the -Q flag, but still shows the manual code', async () => {

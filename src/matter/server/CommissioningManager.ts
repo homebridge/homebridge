@@ -315,6 +315,10 @@ export class CommissioningManager {
     log.info(`${'='.repeat(60)}`)
     log.info('📱 MATTER COMMISSIONING INFORMATION')
     log.info('='.repeat(60))
+    // which bridge or external accessory the codes are for: there can be several
+    if (deps.config.displayName) {
+      log.info(`Name: ${deps.config.displayName}`)
+    }
     log.info(`Manual Pairing Code: ${manualPairingCode}`)
 
     // -Q / --no-qrcode: no QR code in the log, as for HomeKit

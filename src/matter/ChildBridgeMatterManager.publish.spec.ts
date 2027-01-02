@@ -10,6 +10,7 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { Logger } from '../logger.js'
 import { User } from '../user.js'
 import { ChildBridgeMatterManager } from './ChildBridgeMatterManager.js'
 import { publishExternalMatterAccessory } from './ExternalMatterAccessoryPublisher.js'
@@ -105,6 +106,28 @@ describe('childBridgeMatterManager: publishing an external accessory', () => {
       },
     })
     expect(api._resolveExternalRegistration).toHaveBeenCalledWith('registration-1', [])
+  })
+
+  it('does not write the pairing codes of the accessory in the log', async () => {
+    const info = vi.spyOn(Logger.withPrefix('Matter/ChildManager'), 'info').mockImplementation(() => {})
+    const server = new FakeExternalServer()
+    vi.mocked(publishExternalMatterAccessory).mockResolvedValue({
+      ...publishResult(server),
+      // a paired accessory: its own Matter server shows no codes either
+      commissioningInfo: { qrCode: 'MT:EXT-QR', manualPairingCode: '1234-567-8901', commissioned: true },
+    })
+    try {
+      await manager.handlePublishExternalAccessories([
+        accessory('ext-1'),
+      ], 'registration-1')
+
+      const text = info.mock.calls.map(call => call.join(' ')).join('\n')
+      expect(text).not.toContain('MT:EXT-QR')
+      expect(text).not.toContain('1234-567-8901')
+      expect(manager.getExternalServer('ext-1')).toBe(server)
+    } finally {
+      info.mockRestore()
+    }
   })
 
   it('forwards a state change of the external accessory to the parent', async () => {

@@ -97,6 +97,25 @@ describe('matterBridgeManager: publishing an external accessory', () => {
     vi.restoreAllMocks()
   })
 
+  it('does not write the pairing codes of the accessory in the log', async () => {
+    const info = vi.mocked(Logger.withPrefix('Matter/MainManager').info)
+    const server = new FakeExternalServer()
+    vi.mocked(publishExternalMatterAccessory).mockResolvedValue({
+      ...publishResult(server),
+      // a paired accessory: its own Matter server shows no codes either
+      commissioningInfo: { qrCode: 'MT:EXT-QR', manualPairingCode: '1234-567-8901', commissioned: true },
+    })
+
+    await manager.handlePublishExternalAccessories([
+      accessory('ext-1'),
+    ], 'registration-1')
+
+    const text = info.mock.calls.map(call => call.join(' ')).join('\n')
+    expect(text).not.toContain('MT:EXT-QR')
+    expect(text).not.toContain('1234-567-8901')
+    expect(manager.getExternalServer('ext-1')).toBe(server)
+  })
+
   it('takes the bridge out of the routing list when the plugin unregisters the accessory', async () => {
     const server = new FakeExternalServer()
     vi.mocked(publishExternalMatterAccessory).mockResolvedValue(publishResult(server))

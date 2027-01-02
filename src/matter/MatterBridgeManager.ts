@@ -422,12 +422,10 @@ export class MatterBridgeManager extends BaseMatterManager {
             accessory._eventEmitter.emit('ready', result.port)
           }
 
-          // Log commissioning info
-          if (result.commissioningInfo.qrCode && result.commissioningInfo.manualPairingCode) {
-            log.info(`📱 Commissioning codes for ${accessory.displayName}:`)
-            log.info(`   QR Code: ${result.commissioningInfo.qrCode}`)
-            log.info(`   Manual Code: ${result.commissioningInfo.manualPairingCode}`)
-          }
+          // The pairing codes are not logged here. The Matter server of the
+          // accessory shows them itself, under the name of the accessory, and
+          // only while the accessory is not paired. These lines showed them
+          // at every start, paired or not, and the QR code even with -Q.
         } catch (error) {
           log.error(`Failed to publish external Matter accessory ${accessory.displayName}:`, error)
           failed.push(registrationFailure(accessory, error))
