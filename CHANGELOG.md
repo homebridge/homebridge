@@ -34,6 +34,7 @@ All notable changes to `homebridge` will be documented in this file. This projec
 - fix: keep the main bridge running when a child bridge or the parent process sends a message that is not as expected
 - fix: let only the user that runs homebridge read the accessory cache files and the matter storage folder
 - fix(matter): do not write the pairing codes of an external accessory in the log at every start
+- fix(matter): refuse a command from the ui whose value is not a number in the range matter allows, before it reaches the plugin
 
 ### Homebridge Dependencies
 

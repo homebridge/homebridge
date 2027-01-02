@@ -114,14 +114,14 @@ describe('clusterCommandMapper', () => {
     describe('colorX and colorY', () => {
       it('should map colorX and colorY to "moveToColor" command', () => {
         const result = mapAttributesToCommand('colorControl', {
-          colorX: 0.3,
-          colorY: 0.4,
+          colorX: 19661,
+          colorY: 26214,
         })
         expect(result).toEqual({
           command: 'moveToColor',
           args: {
-            colorX: 0.3,
-            colorY: 0.4,
+            colorX: 19661,
+            colorY: 26214,
             transitionTime: 0,
             optionsMask: { executeIfOff: true },
             optionsOverride: { executeIfOff: true },
@@ -131,15 +131,15 @@ describe('clusterCommandMapper', () => {
 
       it('should use provided transitionTime when specified', () => {
         const result = mapAttributesToCommand('colorControl', {
-          colorX: 0.3,
-          colorY: 0.4,
+          colorX: 19661,
+          colorY: 26214,
           transitionTime: 20,
         })
         expect(result).toEqual({
           command: 'moveToColor',
           args: {
-            colorX: 0.3,
-            colorY: 0.4,
+            colorX: 19661,
+            colorY: 26214,
             transitionTime: 20,
             optionsMask: { executeIfOff: true },
             optionsOverride: { executeIfOff: true },
@@ -528,6 +528,162 @@ describe('clusterCommandMapper', () => {
     })
   })
 
+  // A command from a controller is checked by matter.js. One from the UI is not, so it is checked here.
+  describe('values that are not what Matter allows', () => {
+    it.each([
+      {
+        cluster: 'levelControl',
+        attributes: { currentLevel: 'abc' },
+        message: 'levelControl.currentLevel must be a number from 0 to 254, but it is the text "abc"',
+      },
+      {
+        cluster: 'levelControl',
+        attributes: { currentLevel: 999 },
+        message: 'levelControl.currentLevel must be a number from 0 to 254, but it is 999',
+      },
+      {
+        cluster: 'levelControl',
+        attributes: { currentLevel: -1 },
+        message: 'levelControl.currentLevel must be a number from 0 to 254, but it is -1',
+      },
+      {
+        cluster: 'levelControl',
+        attributes: { currentLevel: Number.NaN },
+        message: 'levelControl.currentLevel must be a number from 0 to 254, but it is NaN',
+      },
+      {
+        cluster: 'levelControl',
+        attributes: {
+          currentLevel: { level: 5 },
+        },
+        message: 'levelControl.currentLevel must be a number from 0 to 254, but it is an object',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { colorTemperatureMireds: '300' },
+        message: 'colorControl.colorTemperatureMireds must be a number from 0 to 65279',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { colorTemperatureMireds: 300, transitionTime: 'fast' },
+        message: 'colorControl.transitionTime must be a number from 0 to 65534',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { colorX: 70000, colorY: 1 },
+        message: 'colorControl.colorX must be a number from 0 to 65279',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: {
+          colorX: 1,
+          colorY: [1],
+        },
+        message: 'colorControl.colorY must be a number from 0 to 65279, but it is a list',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { currentHue: 255, currentSaturation: 10 },
+        message: 'colorControl.currentHue must be a number from 0 to 254',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { currentHue: 10, currentSaturation: true },
+        message: 'colorControl.currentSaturation must be a number from 0 to 254, but it is true',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { currentHue: '10' },
+        message: 'colorControl.currentHue must be a number from 0 to 254',
+      },
+      {
+        cluster: 'colorControl',
+        attributes: { currentSaturation: 300 },
+        message: 'colorControl.currentSaturation must be a number from 0 to 254',
+      },
+      {
+        cluster: 'windowCovering',
+        attributes: { targetPositionLiftPercent100ths: 10001 },
+        message: 'windowCovering.targetPositionLiftPercent100ths must be a number from 0 to 10000',
+      },
+      {
+        cluster: 'windowCovering',
+        attributes: { targetPositionTiltPercent100ths: 'half' },
+        message: 'windowCovering.targetPositionTiltPercent100ths must be a number from 0 to 10000',
+      },
+      {
+        cluster: 'thermostat',
+        attributes: { _command: 'setpointRaiseLower', mode: 3 },
+        message: 'thermostat.mode must be a number from 0 to 2',
+      },
+      {
+        cluster: 'thermostat',
+        attributes: { _command: 'setpointRaiseLower', amount: 500 },
+        message: 'thermostat.amount must be a number from -128 to 127',
+      },
+      {
+        cluster: 'rvcRunMode',
+        attributes: { currentMode: 'clean' },
+        message: 'rvcRunMode.currentMode must be a number from 0 to 255',
+      },
+      {
+        cluster: 'waterHeaterMode',
+        attributes: { currentMode: 256 },
+        message: 'waterHeaterMode.currentMode must be a number from 0 to 255',
+      },
+      {
+        cluster: 'serviceArea',
+        attributes: {
+          selectedAreas: [1, 'kitchen'],
+        },
+        message: 'serviceArea.selectedAreas must be a number from 0 to 4294967295, but it is the text "kitchen"',
+      },
+      {
+        cluster: 'serviceArea',
+        attributes: { skipArea: -5 },
+        message: 'serviceArea.skipArea must be a number from 0 to 4294967295',
+      },
+      {
+        cluster: 'keypadInput',
+        attributes: { keyCode: 1000 },
+        message: 'keypadInput.keyCode must be a number from 0 to 255',
+      },
+      {
+        cluster: 'identify',
+        attributes: { identifyTime: Number.POSITIVE_INFINITY },
+        message: 'identify.identifyTime must be a number from 0 to 65535',
+      },
+    ])('refuses $cluster $attributes', ({ cluster, attributes, message }) => {
+      expect(() => mapAttributesToCommand(cluster, attributes)).toThrow(message)
+    })
+
+    it('keeps a long text out of the error', () => {
+      expect(() => mapAttributesToCommand('levelControl', {
+        currentLevel: 'x'.repeat(500),
+      })).toThrow(`but it is the text "${'x'.repeat(40)}..."`)
+    })
+
+    it('takes the values at both ends of the range', () => {
+      expect(mapAttributesToCommand('levelControl', { currentLevel: 0 })?.args?.level).toBe(0)
+      expect(mapAttributesToCommand('levelControl', { currentLevel: 254 })?.args?.level).toBe(254)
+      expect(mapAttributesToCommand('thermostat', { _command: 'setpointRaiseLower', amount: -128 })?.args?.amount).toBe(-128)
+    })
+
+    it('rounds a number with a fraction, as a slider can give one and Matter has whole numbers only', () => {
+      expect(mapAttributesToCommand('levelControl', { currentLevel: 127.5 })?.args?.level).toBe(128)
+      expect(mapAttributesToCommand('colorControl', { currentHue: 10.2, currentSaturation: 99.7 })?.args).toMatchObject({ hue: 10, saturation: 100 })
+    })
+
+    it.each([
+      'constructor',
+      'toString',
+      '__proto__',
+      'hasOwnProperty',
+    ])('has no mapping for the cluster name "%s", which every object has', (cluster) => {
+      expect(() => mapAttributesToCommand(cluster, { onOff: true })).toThrow(`Command mapping not implemented for cluster: ${cluster}`)
+    })
+  })
+
   describe('unknown cluster', () => {
     it('should throw error for unmapped clusters', () => {
       expect(() => mapAttributesToCommand('unknownCluster', { someAttr: 123 }))
@@ -541,30 +697,8 @@ describe('clusterCommandMapper', () => {
       expect(result).toBeNull()
     })
 
-    it('should pass through null values in attributes', () => {
-      const result = mapAttributesToCommand('levelControl', { currentLevel: null })
-      expect(result).toEqual({
-        command: 'moveToLevelWithOnOff',
-        args: {
-          level: null,
-          transitionTime: null,
-          optionsMask: { executeIfOff: true },
-          optionsOverride: { executeIfOff: true },
-        },
-      })
-    })
-
-    it('should pass through undefined values in attributes', () => {
-      const result = mapAttributesToCommand('levelControl', { currentLevel: undefined })
-      expect(result).toEqual({
-        command: 'moveToLevelWithOnOff',
-        args: {
-          level: undefined,
-          transitionTime: null,
-          optionsMask: { executeIfOff: true },
-          optionsOverride: { executeIfOff: true },
-        },
-      })
+    it.each([null, undefined])('refuses a level of %s, so it does not reach the plugin', (level) => {
+      expect(() => mapAttributesToCommand('levelControl', { currentLevel: level })).toThrow(`levelControl.currentLevel must be a number from 0 to 254, but it is ${level}`)
     })
   })
 })

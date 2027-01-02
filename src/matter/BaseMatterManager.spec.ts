@@ -196,6 +196,17 @@ describe('baseMatterManager', () => {
       expect(mockMatterServer.triggerCommand).toHaveBeenCalledWith(uuid, 'onOff', 'on', undefined, undefined)
     })
 
+    it('refuses a value Matter does not allow, and does not pass it on to the plugin', async () => {
+      manager.setMatterServer(mockMatterServer)
+
+      await expect(manager.handleTriggerCommand('test-uuid', 'levelControl', { currentLevel: 'abc' }))
+        .rejects
+        .toThrow('levelControl.currentLevel must be a number from 0 to 254, but it is the text "abc"')
+
+      expect(mockMatterServer.triggerCommand).not.toHaveBeenCalled()
+      expect(mockMatterServer.updateAccessoryState).not.toHaveBeenCalled()
+    })
+
     it('should throw error if accessory not found on any server', async () => {
       await expect(manager.handleTriggerCommand('unknown-uuid', 'onOff', { onOff: true }))
         .rejects

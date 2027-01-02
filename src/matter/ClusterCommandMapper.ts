@@ -46,12 +46,65 @@ const MEDIA_PLAYBACK_COMMANDS = [
   'next',
 ]
 
+/** How a value that was refused is shown in the error: short, and never the cause of a second error. */
+function shown(value: unknown): string {
+  if (typeof value === 'string') {
+    return `the text "${value.length > 40
+      ? `${value.slice(0, 40)}...`
+      : value}"`
+  }
+  if (value === null || typeof value !== 'object') {
+    return String(value)
+  }
+  return Array.isArray(value)
+    ? 'a list'
+    : 'an object'
+}
+
+/**
+ * A number for a command argument, checked.
+ *
+ * A command from a Matter controller is checked by matter.js before it reaches
+ * the plugin. One from the UI comes another way, with no such check: a level
+ * of "abc" or 999 went to the plugin's handler as it was. So the values are
+ * checked here, against the range Matter gives the argument. A number with a
+ * fraction is rounded (a slider can give one), as Matter has whole numbers only.
+ *
+ * @throws when the value is not a number, or is outside the range
+ */
+function wholeNumber(cluster: string, name: string, value: unknown, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`${cluster}.${name} must be a number from ${min} to ${max}, but it is ${shown(value)}`)
+  }
+  return Math.round(value)
+}
+
+/** The largest value of each kind of Matter number used below. */
+const MAX_UINT8 = 255
+const MAX_UINT16 = 65535
+const MAX_UINT32 = 4294967295
+/** A level, a hue and a saturation go up to 254: 255 stands for "no value". */
+const MAX_LEVEL = 254
+/** A colour temperature and a colour coordinate go up to 65279 (0xFEFF). */
+const MAX_COLOR_VALUE = 65279
+/** A transition time (in tenths of a second) goes up to 65534: 65535 stands for "no value". */
+const MAX_TRANSITION_TIME = 65534
+
+/** The transition time of a colour command: the one that was given, or none. */
+function transitionTime(attributes: Record<string, unknown>): number {
+  return attributes.transitionTime === undefined || attributes.transitionTime === null
+    ? 0
+    : wholeNumber('colorControl', 'transitionTime', attributes.transitionTime, 0, MAX_TRANSITION_TIME)
+}
+
 /** Every Matter mode cluster changes its mode with the same command. */
-function mapModeChange(attributes: Record<string, unknown>): { command: string, args?: Record<string, unknown> } | null {
+function mapModeChange(cluster: string, attributes: Record<string, unknown>): { command: string, args?: Record<string, unknown> } | null {
   if ('currentMode' in attributes) {
     return {
       command: 'changeToMode',
-      args: { newMode: attributes.currentMode },
+      args: {
+        newMode: wholeNumber(cluster, 'currentMode', attributes.currentMode, 0, MAX_UINT8),
+      },
     }
   }
   return null
@@ -87,7 +140,7 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToLevelWithOnOff',
           args: {
-            level: attributes.currentLevel,
+            level: wholeNumber('levelControl', 'currentLevel', attributes.currentLevel, 0, MAX_LEVEL),
             transitionTime: null,
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF,
@@ -110,8 +163,8 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToColorTemperature',
           args: {
-            colorTemperatureMireds: attributes.colorTemperatureMireds,
-            transitionTime: attributes.transitionTime ?? 0,
+            colorTemperatureMireds: wholeNumber('colorControl', 'colorTemperatureMireds', attributes.colorTemperatureMireds, 0, MAX_COLOR_VALUE),
+            transitionTime: transitionTime(attributes),
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF, // Execute even if light is off
           },
@@ -123,9 +176,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToColor',
           args: {
-            colorX: attributes.colorX,
-            colorY: attributes.colorY,
-            transitionTime: attributes.transitionTime ?? 0,
+            colorX: wholeNumber('colorControl', 'colorX', attributes.colorX, 0, MAX_COLOR_VALUE),
+            colorY: wholeNumber('colorControl', 'colorY', attributes.colorY, 0, MAX_COLOR_VALUE),
+            transitionTime: transitionTime(attributes),
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF, // Execute even if light is off
           },
@@ -137,9 +190,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToHueAndSaturation',
           args: {
-            hue: attributes.currentHue,
-            saturation: attributes.currentSaturation,
-            transitionTime: attributes.transitionTime ?? 0,
+            hue: wholeNumber('colorControl', 'currentHue', attributes.currentHue, 0, MAX_LEVEL),
+            saturation: wholeNumber('colorControl', 'currentSaturation', attributes.currentSaturation, 0, MAX_LEVEL),
+            transitionTime: transitionTime(attributes),
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF, // Execute even if light is off
           },
@@ -151,9 +204,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToHue',
           args: {
-            hue: attributes.currentHue,
+            hue: wholeNumber('colorControl', 'currentHue', attributes.currentHue, 0, MAX_LEVEL),
             direction: 0, // shortest way round
-            transitionTime: attributes.transitionTime ?? 0,
+            transitionTime: transitionTime(attributes),
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF,
           },
@@ -163,8 +216,8 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'moveToSaturation',
           args: {
-            saturation: attributes.currentSaturation,
-            transitionTime: attributes.transitionTime ?? 0,
+            saturation: wholeNumber('colorControl', 'currentSaturation', attributes.currentSaturation, 0, MAX_LEVEL),
+            transitionTime: transitionTime(attributes),
             optionsMask: EXECUTE_IF_OFF,
             optionsOverride: EXECUTE_IF_OFF,
           },
@@ -208,7 +261,7 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'goToLiftPercentage',
           args: {
-            liftPercent100thsValue: attributes.targetPositionLiftPercent100ths,
+            liftPercent100thsValue: wholeNumber('windowCovering', 'targetPositionLiftPercent100ths', attributes.targetPositionLiftPercent100ths, 0, 10000),
           },
         }
       }
@@ -218,7 +271,7 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'goToTiltPercentage',
           args: {
-            tiltPercent100thsValue: attributes.targetPositionTiltPercent100ths,
+            tiltPercent100thsValue: wholeNumber('windowCovering', 'targetPositionTiltPercent100ths', attributes.targetPositionTiltPercent100ths, 0, 10000),
           },
         }
       }
@@ -298,8 +351,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
         return {
           command: 'setpointRaiseLower',
           args: {
-            mode: attributes.mode ?? 0,
-            amount: attributes.amount ?? 10,
+            // 0 = heat, 1 = cool, 2 = both; the amount is in tenths of a degree
+            mode: wholeNumber('thermostat', 'mode', attributes.mode ?? 0, 0, 2),
+            amount: wholeNumber('thermostat', 'amount', attributes.amount ?? 10, -128, 127),
           },
         }
       }
@@ -348,10 +402,14 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
   },
 
   // Robotic Vacuum Run Mode - for mode selection (Idle, Cleaning, Mapping)
-  rvcRunMode: { map: mapModeChange },
+  rvcRunMode: {
+    map: attributes => mapModeChange('rvcRunMode', attributes),
+  },
 
   // Robotic Vacuum Clean Mode - for cleaning method selection (Vacuum, Mop, etc.)
-  rvcCleanMode: { map: mapModeChange },
+  rvcCleanMode: {
+    map: attributes => mapModeChange('rvcCleanMode', attributes),
+  },
 
   // Service Area - for room/zone selection
   serviceArea: {
@@ -360,14 +418,18 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
       if ('selectedAreas' in attributes && Array.isArray(attributes.selectedAreas)) {
         return {
           command: 'selectAreas',
-          args: { newAreas: attributes.selectedAreas },
+          args: {
+            newAreas: attributes.selectedAreas.map(area => wholeNumber('serviceArea', 'selectedAreas', area, 0, MAX_UINT32)),
+          },
         }
       }
       // Skip a single area
       if ('skipArea' in attributes) {
         return {
           command: 'skipArea',
-          args: { skippedArea: attributes.skipArea },
+          args: {
+            skippedArea: wholeNumber('serviceArea', 'skipArea', attributes.skipArea, 0, MAX_UINT32),
+          },
         }
       }
       return null
@@ -379,9 +441,15 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
   // ============================================================================
 
   // The mode clusters all work like the vacuum's
-  waterHeaterMode: { map: mapModeChange },
-  deviceEnergyManagementMode: { map: mapModeChange },
-  energyEvseMode: { map: mapModeChange },
+  waterHeaterMode: {
+    map: attributes => mapModeChange('waterHeaterMode', attributes),
+  },
+  deviceEnergyManagementMode: {
+    map: attributes => mapModeChange('deviceEnergyManagementMode', attributes),
+  },
+  energyEvseMode: {
+    map: attributes => mapModeChange('energyEvseMode', attributes),
+  },
 
   // ============================================================================
   // MEDIA PLAYERS AND IDENTIFY
@@ -419,7 +487,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
       if (typeof attributes.keyCode === 'number') {
         return {
           command: 'sendKey',
-          args: { keyCode: attributes.keyCode },
+          args: {
+            keyCode: wholeNumber('keypadInput', 'keyCode', attributes.keyCode, 0, MAX_UINT8),
+          },
         }
       }
       return null
@@ -432,7 +502,9 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
       if (typeof attributes.identifyTime === 'number') {
         return {
           command: 'identify',
-          args: { identifyTime: attributes.identifyTime },
+          args: {
+            identifyTime: wholeNumber('identify', 'identifyTime', attributes.identifyTime, 0, MAX_UINT16),
+          },
         }
       }
       return null
@@ -447,13 +519,17 @@ const CLUSTER_COMMAND_MAPPINGS: Record<string, AttributeToCommandMapping> = {
  * @returns Command name and optional arguments, or null when the attributes
  * have no command and the caller should write them to the state instead
  * (for a fan mode or a thermostat setpoint, that write calls the handler)
- * @throws when the cluster has no mapping at all
+ * @throws when the cluster has no mapping at all, or a value for a command is not a number in the range Matter allows
  */
 export function mapAttributesToCommand(
   cluster: string,
   attributes: Record<string, unknown>,
 ): { command: string, args?: Record<string, unknown> } | null {
-  const mapping = CLUSTER_COMMAND_MAPPINGS[cluster]
+  // Only a cluster that is listed above: a name such as "constructor" or
+  // "toString" is there on every object, and is no mapping.
+  const mapping = Object.hasOwn(CLUSTER_COMMAND_MAPPINGS, cluster)
+    ? CLUSTER_COMMAND_MAPPINGS[cluster]
+    : undefined
 
   if (!mapping) {
     throw new Error(`Command mapping not implemented for cluster: ${cluster}`)
